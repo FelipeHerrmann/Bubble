@@ -23,10 +23,13 @@ def db_url():
         url = "postgresql+psycopg://" + url[len("postgres://"):]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    # Supabase exige SSL.
+    if "supabase" in url and "sslmode=" not in url:
+        url += ("&" if "?" in url else "?") + "sslmode=require"
     return url
 
 
-engine = create_engine(db_url(), pool_pre_ping=True, future=True)
+engine = create_engine(db_url(), pool_pre_ping=True, pool_size=3, max_overflow=2, pool_recycle=300, future=True)
 meta = MetaData()
 users = Table(
     "users", meta,

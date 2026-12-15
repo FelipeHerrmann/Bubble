@@ -12,11 +12,19 @@ python3 -m venv .venv
 
 Abra http://127.0.0.1:5000. Localmente o banco é um SQLite (`bolhas.db`).
 
+## Banco de dados (Supabase)
+
+1. Crie um projeto em supabase.com (anote a senha do banco).
+2. Em **Connect**, copie a connection string do **Session pooler** (porta 5432, host `...pooler.supabase.com`). A conexão direta usa IPv6 e não funciona no Render.
+3. Troque `[YOUR-PASSWORD]` pela senha do banco.
+
+As tabelas `users` e `notes` são criadas sozinhas na primeira vez que o app sobe.
+
 ## Deploy no Render
 
-O `render.yaml` cria um Web Service Python (gunicorn) e um Postgres. No Render: **New → Blueprint**, escolha este repositório e confirme.
-
-Variáveis: `SECRET_KEY` (gerada pelo Render) e `DATABASE_URL` (do Postgres). Para usar outro Postgres (Neon, Supabase), troque `DATABASE_URL`.
+1. No Render: **New → Blueprint**, escolha este repositório.
+2. Quando pedir `DATABASE_URL`, cole a connection string do Supabase.
+3. `SECRET_KEY` é gerada pelo Render.
 
 ## Estrutura
 
