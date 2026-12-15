@@ -2,7 +2,15 @@
 
 App de anotações com grafo de bolinhas (no estilo do Obsidian, mais simples). Cada nota é uma bolinha: conecte arrastando o **+**, mude cor e tamanho, escreva em Markdown com `[[links]]`. Login com e-mail e senha; as notas ficam salvas no perfil de cada usuário.
 
-## Rodar localmente
+## App de desktop (Linux)
+
+```bash
+./instalar.sh
+```
+
+Coloca o **Bolhas** no menu de aplicativos e na Área de trabalho. Abre numa janela própria, sem login; as notas ficam em `~/.local/share/bolhas/bolhas.db`.
+
+## Rodar localmente como site
 
 ```bash
 python3 -m venv .venv

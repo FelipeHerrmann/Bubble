@@ -602,8 +602,8 @@ async function boot(){
     const me=await API('/api/me');
     const arr=await API('/api/notes');
     S.notes.clear();savedPos.clear();load(arr);
-    auth.hidden=true;$('#who').textContent=me.email;$('#who').hidden=$('#out').hidden=false;
-    status('Tudo salvo');refresh();heat(.2);setTimeout(fit,500);
+    auth.hidden=true;$('#who').textContent=me.local?'':me.email;$('#who').hidden=$('#out').hidden=!!me.local;
+    status(me.local?'Salvo neste computador':'Tudo salvo');refresh();heat(.2);setTimeout(fit,500);
   }catch(e){if(e.message!=='auth')fail(e)}
 }
 setMode(false);refresh();boot();

@@ -74,9 +74,26 @@ def json_only():
             return err("Envie JSON", 415)
 
 
+LOCAL = os.environ.get("BOLHAS_LOCAL") == "1"
+LOCAL_EMAIL = "local@bolhas"
+
+
+def local_uid():
+    """No app de desktop não há login: todas as notas são do usuário local."""
+    with engine.begin() as c:
+        row = c.execute(select(users.c.id).where(users.c.email == LOCAL_EMAIL)).first()
+        if row:
+            return row.id
+        return c.execute(insert(users).values(
+            email=LOCAL_EMAIL, pw_hash="!", created=int(time.time() * 1000)
+        )).inserted_primary_key[0]
+
+
 def login_required(f):
     @wraps(f)
     def wrap(*a, **kw):
+        if LOCAL and "uid" not in session:
+            session["uid"] = local_uid()
         if "uid" not in session:
             return err("Faça login", 401)
         return f(*a, **kw)
@@ -138,7 +155,7 @@ def me():
     if not row:
         session.clear()
         return err("Faça login", 401)
-    return jsonify(email=row.email)
+    return jsonify(email=row.email, local=LOCAL)
 
 
 @app.get("/api/notes")
