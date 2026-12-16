@@ -1132,7 +1132,9 @@ addEventListener('keydown',e=>{
   else if(e.key==='Escape'){
     if(!$('#lightbox').hidden){$('#lightbox').hidden=true;return}
     if(!$('#setm').hidden){closeSettings();return}
-    closePops();if(typing){document.activeElement.blur();return}
+    closePops();
+    if(typing){const inL=!!document.activeElement.closest('#L');document.activeElement.blur();if(inL)panel('L',false);return}
+    panel('L',false);
     S.sel=null;S.selEdge=null;S.cfrom=null;if(S.connect){S.connect=false;$('#cmode').setAttribute('aria-pressed',false)}refresh()}
 });
 const roG=new ResizeObserver(()=>{if(!V.ready&&svg.clientWidth){V.ready=true;fit()}});roG.observe(svg);
