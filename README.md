@@ -8,7 +8,7 @@ App de anotações com grafo de bolinhas (no estilo do Obsidian, mais simples). 
 ./instalar.sh
 ```
 
-Coloca o **Bolhas** no menu de aplicativos e na Área de trabalho. Abre numa janela própria, sem login; as notas ficam em `~/.local/share/bolhas/bolhas.db`.
+Coloca o **Bolhas** no menu de aplicativos e na Área de trabalho. Abre maximizado numa janela própria, sem login; as notas ficam em `~/.local/share/bolhas/bolhas.db`.
 
 ## Rodar localmente como site
 

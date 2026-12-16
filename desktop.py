@@ -32,6 +32,7 @@ def main():
     view.load_uri(f"http://127.0.0.1:{srv.server_port}/")
     win.add(view)
     win.connect("destroy", lambda *_: (srv.shutdown(), Gtk.main_quit()))
+    win.maximize()
     win.show_all()
     Gtk.main()
 
