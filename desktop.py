@@ -1,4 +1,5 @@
-"""Bolhas como app de desktop: servidor local + janela GTK/WebKit. Notas em ~/.local/share/bolhas."""
+"""Bubble como app de desktop: servidor local + janela GTK/WebKit.
+As notas continuam em ~/.local/share/bolhas (pasta antiga mantida para não perder dados)."""
 import os
 import threading
 
@@ -11,7 +12,7 @@ os.environ.setdefault("BOLHAS_FILES", os.path.join(DATA, "anexos"))
 import gi  # noqa: E402
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, Gtk, WebKit2  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 from werkzeug.serving import make_server  # noqa: E402
 
 from app import app  # noqa: E402
@@ -20,6 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main():
+    GLib.set_prgname("bubble")
+    GLib.set_application_name("Bubble")
     # Porta fixa: assim o navegador interno guarda as preferências entre aberturas.
     try:
         srv = make_server("127.0.0.1", 47321, app, threaded=True)
@@ -27,7 +30,7 @@ def main():
         srv = make_server("127.0.0.1", 0, app, threaded=True)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
-    win = Gtk.Window(title="Bolhas")
+    win = Gtk.Window(title="Bubble")
     win.set_default_size(1280, 800)
     try:
         win.set_icon_from_file(os.path.join(HERE, "static", "icon.svg"))

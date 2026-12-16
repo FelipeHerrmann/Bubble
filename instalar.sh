@@ -1,28 +1,33 @@
 #!/usr/bin/env bash
-# Instala o Bolhas no menu de aplicativos (e na Área de trabalho, se existir).
+# Instala o Bubble no menu de aplicativos (e na Área de trabalho, se existir).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ ! -x "$DIR/.venv/bin/python" ]; then
   python3 -m venv --system-site-packages "$DIR/.venv"
   "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
 fi
-APP="$HOME/.local/share/applications/bolhas.desktop"
-mkdir -p "$(dirname "$APP")"
+APPS="$HOME/.local/share/applications"
+DESK="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
+# Remove os atalhos do nome antigo (Bolhas)
+rm -f "$APPS/bolhas.desktop"
+[ -n "$DESK" ] && rm -f "$DESK/bolhas.desktop"
+APP="$APPS/bubble.desktop"
+mkdir -p "$APPS"
 cat > "$APP" <<EOT
 [Desktop Entry]
 Type=Application
-Name=Bolhas
-Comment=Notas com grafo de bolinhas
+Name=Bubble
+Comment=Notas com grafo de bolhas
 Exec="$DIR/.venv/bin/python" "$DIR/desktop.py"
 Icon=$DIR/static/icon.svg
 Terminal=false
 Categories=Office;Utility;
-StartupWMClass=desktop.py
+StartupWMClass=bubble
 EOT
 chmod +x "$APP"
-DESK="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
 if [ -n "$DESK" ] && [ -d "$DESK" ]; then
-  cp "$APP" "$DESK/bolhas.desktop"; chmod +x "$DESK/bolhas.desktop"
-  gio set "$DESK/bolhas.desktop" metadata::trusted true 2>/dev/null || true
+  cp "$APP" "$DESK/bubble.desktop"; chmod +x "$DESK/bubble.desktop"
+  gio set "$DESK/bubble.desktop" metadata::trusted true 2>/dev/null || true
 fi
-echo "Bolhas instalado. Procure \"Bolhas\" no menu de aplicativos."
+update-desktop-database "$APPS" 2>/dev/null || true
+echo "Bubble instalado. Procure \"Bubble\" no menu de aplicativos."

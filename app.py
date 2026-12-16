@@ -1,4 +1,4 @@
-"""Bolhas — app de notas com grafo. Backend Flask com login e notas por usuário."""
+"""Bubble — app de notas com grafo. Backend Flask com login e notas por usuário."""
 import json
 import os
 import re
@@ -341,6 +341,11 @@ def delete_file(fid):
 @app.get("/")
 def index():
     return send_from_directory(STATIC, "index.html")
+
+
+@app.get("/icon.svg")
+def icon():
+    return send_from_directory(STATIC, "icon.svg", mimetype="image/svg+xml")
 
 
 @app.get("/healthz")
