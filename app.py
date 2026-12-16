@@ -3,17 +3,22 @@ import json
 import os
 import re
 import secrets
+import shutil
+import subprocess
+import sys
 import time
 from functools import wraps
 
-from flask import Flask, jsonify, request, send_from_directory, session
+from flask import Flask, abort, jsonify, request, send_file, send_from_directory, session
 from sqlalchemy import (Column, ForeignKey, Integer, MetaData, String, Table, Text,
                         BigInteger, create_engine, delete, insert, select, update)
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
+FILES = os.environ.get("BOLHAS_FILES") or os.path.join(BASE, "files")
 
 
 def db_url():
@@ -45,6 +50,20 @@ notes = Table(
     Column("data", Text, nullable=False),
     Column("updated", BigInteger, nullable=False),
 )
+files = Table(
+    "files", meta,
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("id", String(32), primary_key=True),
+    Column("name", String(255), nullable=False),
+    Column("mime", String(120), nullable=False),
+    Column("size", BigInteger, nullable=False),
+    Column("created", BigInteger, nullable=False),
+)
+settings = Table(
+    "settings", meta,
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("data", Text, nullable=False),
+)
 meta.create_all(engine)
 
 app = Flask(__name__, static_folder=None)
@@ -54,7 +73,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("RENDER") is not None or os.environ.get("SECURE_COOKIES") == "1",
     PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30,
-    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+    MAX_CONTENT_LENGTH=50 * 1024 * 1024,
 )
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -70,6 +89,8 @@ def json_only():
     # Só aceita JSON em rotas que alteram dados: formulários de outros sites
     # não conseguem enviar application/json sem preflight CORS (proteção CSRF).
     if request.path.startswith("/api/") and request.method in ("POST", "PUT", "DELETE"):
+        if request.path == "/api/files" and request.headers.get("X-Bolhas") == "1":
+            return None  # upload multipart: o cabeçalho próprio também exige preflight CORS
         if not request.is_json:
             return err("Envie JSON", 415)
 
@@ -202,6 +223,118 @@ def put_note(nid):
 def delete_note(nid):
     with engine.begin() as c:
         c.execute(delete(notes).where(notes.c.user_id == session["uid"], notes.c.id == nid))
+    return ("", 204)
+
+
+# ---------- preferências (tema, painéis, grafo) ----------
+@app.get("/api/settings")
+@login_required
+def get_settings():
+    with engine.connect() as c:
+        row = c.execute(select(settings.c.data).where(settings.c.user_id == session["uid"])).first()
+    return jsonify(json.loads(row.data) if row else {})
+
+
+@app.put("/api/settings")
+@login_required
+def put_settings():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return err("Inválido")
+    raw = json.dumps(data, ensure_ascii=False)
+    if len(raw) > 100_000:
+        return err("Grande demais")
+    uid = session["uid"]
+    with engine.begin() as c:
+        if c.execute(update(settings).where(settings.c.user_id == uid).values(data=raw)).rowcount == 0:
+            c.execute(insert(settings).values(user_id=uid, data=raw))
+    return jsonify(ok=True)
+
+
+# ---------- anexos ----------
+INLINE = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "application/pdf",
+          "text/plain", "audio/mpeg", "audio/ogg", "audio/wav", "video/mp4", "video/webm")
+
+
+def file_path(uid, fid, name):
+    return os.path.join(FILES, str(uid), fid, name)
+
+
+def file_json(r):
+    return {"id": r.id, "name": r.name, "mime": r.mime, "size": r.size, "url": f"/files/{r.id}/{r.name}"}
+
+
+@app.get("/api/files")
+@login_required
+def list_files():
+    with engine.connect() as c:
+        rows = c.execute(select(files).where(files.c.user_id == session["uid"])).all()
+    return jsonify([file_json(r) for r in rows])
+
+
+@app.post("/api/files")
+@login_required
+def upload():
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return err("Nenhum arquivo")
+    uid = session["uid"]
+    base = secure_filename(f.filename.replace(" ", "_")) or "arquivo"
+    with engine.connect() as c:
+        used = {r.name.lower() for r in c.execute(select(files.c.name).where(files.c.user_id == uid))}
+    name, stem, ext, k = base, *os.path.splitext(base), 2
+    while name.lower() in used:
+        name, k = f"{stem}-{k}{ext}", k + 1
+    fid = secrets.token_hex(8)
+    path = file_path(uid, fid, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    f.save(path)
+    mime = (f.mimetype or "application/octet-stream")[:120]
+    row = dict(user_id=uid, id=fid, name=name, mime=mime, size=os.path.getsize(path), created=int(time.time() * 1000))
+    with engine.begin() as c:
+        c.execute(insert(files).values(**row))
+    return jsonify({"id": fid, "name": name, "mime": mime, "size": row["size"], "url": f"/files/{fid}/{name}"})
+
+
+def own_file(fid):
+    with engine.connect() as c:
+        r = c.execute(select(files).where(files.c.user_id == session["uid"], files.c.id == fid)).first()
+    if not r:
+        abort(404)
+    return r
+
+
+@app.get("/files/<fid>/<path:name>")
+@login_required
+def get_file(fid, name):
+    r = own_file(fid)
+    resp = send_file(file_path(r.user_id, r.id, r.name), mimetype=r.mime,
+                     as_attachment=r.mime not in INLINE, download_name=r.name)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Content-Security-Policy"] = "sandbox"
+    return resp
+
+
+@app.post("/api/files/<fid>/open")
+@login_required
+def open_file(fid):
+    """No app de desktop, abre o anexo no programa padrão do sistema."""
+    if not LOCAL:
+        return err("Só no app de desktop", 400)
+    r = own_file(fid)
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    if shutil.which(opener):
+        subprocess.Popen([opener, file_path(r.user_id, r.id, r.name)])
+    return jsonify(ok=True)
+
+
+@app.delete("/api/files/<fid>")
+@login_required
+def delete_file(fid):
+    r = own_file(fid)
+    shutil.rmtree(os.path.dirname(file_path(r.user_id, r.id, r.name)), ignore_errors=True)
+    with engine.begin() as c:
+        c.execute(delete(files).where(files.c.user_id == r.user_id, files.c.id == fid))
     return ("", 204)
 
 
