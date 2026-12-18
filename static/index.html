@@ -960,12 +960,12 @@ function renderInsp(){
     const others=notes().filter(n=>n.id!==a.id&&n.id!==b.id).sort((x,y)=>(x.title||'').localeCompare(y.title||'','pt'));
     box.innerHTML=`<div class="row"><strong></strong><small>${manual?'Feita no grafo':'Vem de um [[link]] no texto'}</small></div>
     <div class="types">${Object.entries(LT).map(([k,t])=>`<button data-t="${k}" aria-pressed="${k===(e.t||'rel')}">${lineSample(t)}${t.n}</button>`).join('')}</div>
-    <div class="row"><button class="btn sm" id="i-flip"${manual?'':' disabled title="Ligações escritas no texto não podem ser invertidas"'}>${ic('swap')}Inverter direção</button><select id="i-ret" aria-label="Ligar a outra nota"><option value="">Ligar “${esc(a.title||'Sem título')}” a outra nota…</option>${others.map(o=>`<option value="${esc(o.id)}">${esc(o.title||'Sem título')}</option>`).join('')}</select><span style="flex:1"></span><button class="btn sm danger" id="i-ul">${ic('trash')}Remover</button></div>`;
+    <div class="row"><button class="btn sm" id="x-flip"${manual?'':' disabled title="Ligações escritas no texto não podem ser invertidas"'}>${ic('swap')}Inverter direção</button><select id="x-ret" aria-label="Ligar a outra nota"><option value="">Ligar “${esc(a.title||'Sem título')}” a outra nota…</option>${others.map(o=>`<option value="${esc(o.id)}">${esc(o.title||'Sem título')}</option>`).join('')}</select><span style="flex:1"></span><button class="btn sm danger" id="x-ul">${ic('trash')}Remover</button></div>`;
     box.querySelector('strong').textContent=(a.title||'Sem título')+(T.a?'  →  ':'  ↔  ')+(b.title||'Sem título');
     box.querySelector('.types').onclick=ev=>{const t=ev.target.closest('[data-t]');if(t)setType(a.id,b.id,t.dataset.t)};
-    $('#i-flip').onclick=()=>flipEdge(a.id,b.id);
-    $('#i-ret').onchange=ev=>{if(ev.target.value)retarget(a.id,b.id,ev.target.value)};
-    $('#i-ul').onclick=()=>unlink(a.id,b.id);
+    $('#x-flip').onclick=()=>flipEdge(a.id,b.id);
+    $('#x-ret').onchange=ev=>{if(ev.target.value)retarget(a.id,b.id,ev.target.value)};
+    $('#x-ul').onclick=()=>unlink(a.id,b.id);
     box.hidden=false;return;
   }
   box.classList.remove('ed');
@@ -978,11 +978,11 @@ function renderInsp(){
     return;
   }
   box.dataset.id=sig;
-  box.innerHTML=`<strong></strong><span class="sep"></span>${ov?`<small>${esc(ov)}</small>`:`<div id="sw"><button style="background:${col(G.uniColor)||'var(--node)'};box-shadow:inset 0 0 0 1px var(--line2)" data-c="" title="Cor padrão" aria-label="Cor padrão" aria-pressed="${!n.color}"></button>${COLORS.map(c=>`<button style="background:${c}" data-c="${c}" aria-label="Cor ${c}" aria-pressed="${c===n.color}"></button>`).join('')}<input type="color" class="dotc" id="cc" value="${esc(col(n.color)||'#8b6cef')}" title="Outra cor" style="background:conic-gradient(#e5735f,#dfa54e,#5fb98c,#4fb0c6,#8b6cef,#d57ca6,#e5735f)"></div>`}<span class="sep"></span><svg class="i" style="color:var(--faint);width:14px"><use href="#i-size"/></svg><input type="range" id="sz" min="8" max="60" value="${n.size||18}" aria-label="Tamanho" title="Tamanho"><span class="sep"></span><button class="ib" id="i-open" title="Abrir nota">${ic('open')}</button><button class="ib" id="i-del" title="Excluir (Delete)">${ic('trash')}</button>`;
+  box.innerHTML=`<strong></strong><span class="sep"></span>${ov?`<small>${esc(ov)}</small>`:`<div id="sw"><button style="background:${col(G.uniColor)||'var(--node)'};box-shadow:inset 0 0 0 1px var(--line2)" data-c="" title="Cor padrão" aria-label="Cor padrão" aria-pressed="${!n.color}"></button>${COLORS.map(c=>`<button style="background:${c}" data-c="${c}" aria-label="Cor ${c}" aria-pressed="${c===n.color}"></button>`).join('')}<input type="color" class="dotc" id="cc" value="${esc(col(n.color)||'#8b6cef')}" title="Outra cor" style="background:conic-gradient(#e5735f,#dfa54e,#5fb98c,#4fb0c6,#8b6cef,#d57ca6,#e5735f)"></div>`}<span class="sep"></span><svg class="i" style="color:var(--faint);width:14px"><use href="#i-size"/></svg><input type="range" id="sz" min="8" max="60" value="${n.size||18}" aria-label="Tamanho" title="Tamanho"><span class="sep"></span><button class="ib" id="x-open" title="Abrir nota">${ic('open')}</button><button class="ib" id="x-del" title="Excluir (Delete)">${ic('trash')}</button>`;
   box.querySelector('strong').textContent=n.title||'Sem título';
   box.hidden=false;
-  $('#i-open').onclick=()=>open(n.id,true);
-  $('#i-del').onclick=()=>del(n.id);
+  $('#x-open').onclick=()=>open(n.id,true);
+  $('#x-del').onclick=()=>del(n.id);
   const setC=c=>{remember([n.id]);n.color=c;persist(n);refresh(true)};
   for(const b of box.querySelectorAll('#sw button'))b.onclick=()=>setC(b.dataset.c);
   const cc=$('#cc');if(cc)cc.onchange=e=>setC(e.target.value);
