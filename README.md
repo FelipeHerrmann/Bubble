@@ -10,6 +10,15 @@ App de anotações com grafo de bolinhas (no estilo do Obsidian, mais simples). 
 
 Coloca o **Bubble** no menu de aplicativos e na Área de trabalho. Abre maximizado numa janela própria, sem login; as notas ficam em `~/.local/share/bolhas/bolhas.db`.
 
+## O que dá para fazer
+
+- **Vários grafos:** a seta na aba "Grafo" troca, cria, renomeia e exclui grafos.
+- **Ligações com tipo:** relaciona, contribui, contradiz, difere, leva a, parte de, exemplo de, questiona. Clique numa linha para trocar o tipo, inverter a direção, ligar a outra nota ou remover.
+- **Propriedades da nota:** criada, modificada, grafo e campos próprios (texto ou data). O botão de calendário insere data e hora no texto.
+- **Histórico:** o app guarda uma versão a cada 5 minutos de edição (até 60 por nota) e permite restaurar.
+- **Quadro kanban:** listas e cartões com etiquetas, prazo, descrição e nota ligada; arrastar e soltar.
+- **Temas:** seis prontos e temas próprios criados nas Configurações.
+
 ## Rodar localmente como site
 
 ```bash

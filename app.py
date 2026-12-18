@@ -59,6 +59,20 @@ files = Table(
     Column("size", BigInteger, nullable=False),
     Column("created", BigInteger, nullable=False),
 )
+versions = Table(
+    "note_versions", meta,
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("note_id", String(64), primary_key=True),
+    Column("ts", BigInteger, primary_key=True),
+    Column("data", Text, nullable=False),
+)
+boards = Table(
+    "boards", meta,
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("id", String(64), primary_key=True),
+    Column("data", Text, nullable=False),
+    Column("updated", BigInteger, nullable=False),
+)
 settings = Table(
     "settings", meta,
     Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
@@ -78,6 +92,7 @@ app.config.update(
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+LT_RE = re.compile(r"^[a-z]{1,20}$")
 
 
 def err(msg, code=400):
@@ -196,21 +211,29 @@ def put_note(nid):
     if not isinstance(n, dict):
         return err("Nota inválida")
     links = n.get("links") if isinstance(n.get("links"), list) else []
+    lt = n.get("lt") if isinstance(n.get("lt"), dict) else {}
+    props = n.get("props") if isinstance(n.get("props"), list) else []
     clean = {
         "id": nid,
         "title": str(n.get("title", ""))[:300],
         "body": str(n.get("body", ""))[:200_000],
-        "color": str(n.get("color", "#7c95ff"))[:20],
+        "color": str(n.get("color") or "")[:20],
         "size": max(8, min(100, int(n.get("size", 26) or 26))),
         "x": float(n.get("x", 0) or 0),
         "y": float(n.get("y", 0) or 0),
         "pin": bool(n.get("pin")),
         "links": [str(i) for i in links if ID_RE.match(str(i))][:500],
         "updated": int(n.get("updated") or time.time() * 1000),
+        "created": int(n.get("created") or n.get("updated") or time.time() * 1000),
+        "graph": str(n.get("graph") or "main")[:64] if ID_RE.match(str(n.get("graph") or "main")) else "main",
+        "lt": {str(k): str(v)[:20] for k, v in list(lt.items())[:500] if ID_RE.match(str(k)) and LT_RE.match(str(v))},
+        "props": [{"k": str(p.get("k", ""))[:80], "v": str(p.get("v", ""))[:500], "t": str(p.get("t", "text"))[:10]}
+                  for p in props[:40] if isinstance(p, dict)],
     }
     data = json.dumps(clean, ensure_ascii=False)
     uid = session["uid"]
     with engine.begin() as c:
+        snapshot_version(c, uid, nid, clean)
         res = c.execute(update(notes).where(notes.c.user_id == uid, notes.c.id == nid)
                         .values(data=data, updated=clean["updated"]))
         if res.rowcount == 0:
@@ -218,11 +241,83 @@ def put_note(nid):
     return jsonify(ok=True)
 
 
+VERSION_GAP = 5 * 60 * 1000  # guarda no máximo uma versão a cada 5 minutos de edição
+VERSION_MAX = 60
+
+
+def snapshot_version(c, uid, nid, new):
+    """Antes de salvar, guarda o conteúdo anterior como versão (título/texto mudaram)."""
+    row = c.execute(select(notes.c.data).where(notes.c.user_id == uid, notes.c.id == nid)).first()
+    if not row:
+        return
+    old = json.loads(row.data)
+    if old.get("title") == new["title"] and old.get("body") == new["body"]:
+        return
+    last = c.execute(select(versions.c.ts).where(versions.c.user_id == uid, versions.c.note_id == nid)
+                     .order_by(versions.c.ts.desc()).limit(1)).first()
+    ts = int(old.get("updated") or time.time() * 1000)
+    if last and ts - last.ts < VERSION_GAP:
+        return
+    snap = json.dumps({"title": old.get("title", ""), "body": old.get("body", "")}, ensure_ascii=False)
+    c.execute(insert(versions).values(user_id=uid, note_id=nid, ts=ts, data=snap))
+    extra = c.execute(select(versions.c.ts).where(versions.c.user_id == uid, versions.c.note_id == nid)
+                      .order_by(versions.c.ts.desc()).offset(VERSION_MAX)).all()
+    for r in extra:
+        c.execute(delete(versions).where(versions.c.user_id == uid, versions.c.note_id == nid, versions.c.ts == r.ts))
+
+
+@app.get("/api/notes/<nid>/versions")
+@login_required
+def list_versions(nid):
+    with engine.connect() as c:
+        rows = c.execute(select(versions).where(versions.c.user_id == session["uid"], versions.c.note_id == nid)
+                         .order_by(versions.c.ts.desc())).all()
+    return jsonify([{"ts": r.ts, **json.loads(r.data)} for r in rows])
+
+
 @app.delete("/api/notes/<nid>")
 @login_required
 def delete_note(nid):
     with engine.begin() as c:
         c.execute(delete(notes).where(notes.c.user_id == session["uid"], notes.c.id == nid))
+        c.execute(delete(versions).where(versions.c.user_id == session["uid"], versions.c.note_id == nid))
+    return ("", 204)
+
+
+# ---------- quadros (kanban) ----------
+@app.get("/api/boards")
+@login_required
+def list_boards():
+    with engine.connect() as c:
+        rows = c.execute(select(boards.c.data).where(boards.c.user_id == session["uid"])).all()
+    return jsonify([json.loads(r.data) for r in rows])
+
+
+@app.put("/api/boards/<bid>")
+@login_required
+def put_board(bid):
+    if not ID_RE.match(bid):
+        return err("Id inválido")
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        return err("Quadro inválido")
+    b["id"] = bid
+    raw = json.dumps(b, ensure_ascii=False)
+    if len(raw) > 2_000_000:
+        return err("Quadro grande demais")
+    uid, now = session["uid"], int(time.time() * 1000)
+    with engine.begin() as c:
+        if c.execute(update(boards).where(boards.c.user_id == uid, boards.c.id == bid)
+                     .values(data=raw, updated=now)).rowcount == 0:
+            c.execute(insert(boards).values(user_id=uid, id=bid, data=raw, updated=now))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/boards/<bid>")
+@login_required
+def delete_board(bid):
+    with engine.begin() as c:
+        c.execute(delete(boards).where(boards.c.user_id == session["uid"], boards.c.id == bid))
     return ("", 204)
 
 
