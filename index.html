@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bubble</title>
+<meta name="claude:search" content="Site de download do Bubble, um app de notas com grafo de bolhas no estilo do Obsidian, para Windows e Linux. Mostra o app, os recursos (ligações com tipos, kanban, histórico, temas, sincronização entre computadores) e botões para baixar. Visual escuro com bolhas animadas cor de argila.">
+<meta name="description" content="Bubble: notas que viram bolhas conectadas. Grafo, kanban, histórico e sincronização entre computadores. Grátis para Windows e Linux.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1f1e1d;--bg2:#262624;--card:#2c2b29;--line:#3a3a37;--ink:#faf9f5;--soft:#d4d2ca;--mute:#9c9a92;--acc:#d97757;--clay:#dcae96;--serif:"Source Serif 4",Georgia,serif;--sans:Inter,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img{max-width:100%;display:block}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(20px,4vw)}
+h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:-.015em;margin:0}
+h2{font-size:clamp(30px,4vw,44px);line-height:1.08}
+p{margin:0}
+.btn{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:12px;font:600 16px var(--sans);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .15s,background .15s,border-color .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.pri{background:var(--acc);color:#fff}
+.pri:hover{background:#e3876a}
+.ghost{border-color:var(--line);color:var(--soft)}
+.ghost:hover{border-color:#55534d;color:var(--ink)}
+.btn svg{width:20px;height:20px;flex:none}
+
+/* topo */
+nav{position:fixed;inset:0 0 auto;z-index:10;transition:background .25s,border-color .25s;border-bottom:1px solid transparent}
+nav.solid{background:#1f1e1de6;backdrop-filter:blur(12px);border-color:var(--line)}
+nav .wrap{display:flex;align-items:center;gap:28px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font:600 20px var(--serif);text-decoration:none}
+.logo img{width:30px;height:30px;border-radius:8px}
+nav .links{display:flex;gap:24px;margin-left:auto;font-size:15px;color:var(--mute)}
+nav .links a{text-decoration:none}
+nav .links a:hover{color:var(--ink)}
+nav .btn{height:38px;padding:0 16px;font-size:14px}
+@media(max-width:760px){nav .links{display:none}nav .btn{margin-left:auto}}
+
+/* herói */
+#hero{position:relative;min-height:min(100vh,940px);display:flex;align-items:center;overflow:hidden;background:radial-gradient(ellipse at 70% 45%,#3a2a22 0,#262624 42%,#1f1e1d 75%)}
+#field{position:absolute;inset:0;width:100%;height:100%}
+#hero .wrap{position:relative;z-index:1;width:100%;padding-top:96px;padding-bottom:72px}
+#hero .copy{max-width:600px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;background:#d977571f;color:#f0a988;font-size:14px;margin-bottom:22px}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+h1{font-size:clamp(42px,6.4vw,76px);line-height:1.02}
+h1 em{font-style:normal;color:var(--clay)}
+.lead{font-size:clamp(17px,1.6vw,20px);color:var(--soft);margin:22px 0 34px;max-width:52ch}
+.ctas{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.alt{font-size:14px;color:var(--mute);margin-top:16px}
+.alt a{color:var(--soft)}
+
+/* vitrine */
+#show{padding:24px 0 96px;background:linear-gradient(#1f1e1d,#1f1e1d)}
+.frame{border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 40px 120px #000c,0 0 0 1px #ffffff08;background:#262624}
+.frame .bar{display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;background:#1b1a19;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--mute)}
+.frame .bar i{width:11px;height:11px;border-radius:50%;background:#3a3a37}
+.frame .bar span{margin-left:10px}
+.caption{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:22px;color:var(--mute);font-size:15px}
+
+/* recursos */
+section{padding:96px 0}
+.head{max-width:680px;margin-bottom:48px}
+.head p{color:var(--soft);font-size:18px;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.f{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:22px 22px 24px;transition:border-color .2s}
+.f:hover{border-color:#55534d}
+.f svg{width:28px;height:28px;color:var(--acc);margin-bottom:16px}
+.f h3{font-size:20px;margin-bottom:6px}
+.f p{color:var(--mute);font-size:15.5px}
+
+/* ligações */
+#links{background:var(--bg2);border-block:1px solid var(--line)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:56px;align-items:center}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 26px;margin-top:30px}
+.types div{display:flex;align-items:center;gap:12px;font-size:15.5px;color:var(--soft)}
+.types svg{width:44px;height:10px;flex:none}
+#lgraph{width:100%;height:auto;display:block}
+
+/* sincronização */
+.sync{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:8px}
+@media(max-width:820px){.sync{grid-template-columns:minmax(0,1fr)}}
+.step{border:1px solid var(--line);border-radius:14px;padding:22px}
+.step b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#d9775724;color:#f0a988;font:600 15px var(--sans);margin-bottom:14px}
+.step h3{font-size:19px;margin-bottom:6px}
+.step p{color:var(--mute);font-size:15.5px}
+
+/* download */
+#download{background:radial-gradient(ellipse at 50% 0,#3a2a22,#1f1e1d 60%)}
+.dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(max-width:820px){.dl{grid-template-columns:minmax(0,1fr)}}
+.os{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:16px}
+.os.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 20px 60px #d9775722}
+.os .top{display:flex;align-items:center;gap:14px}
+.os .top svg{width:34px;height:34px;color:var(--soft)}
+.os h3{font-size:24px}
+.os .meta{color:var(--mute);font-size:14px}
+.os ol{margin:0;padding-left:20px;color:var(--soft);font-size:15.5px;display:grid;gap:6px}
+.os code{background:#1b1a19;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13.5px}
+.os .btn{align-self:flex-start;margin-top:auto}
+.note{color:var(--mute);font-size:14px;margin-top:22px;max-width:760px}
+
+/* perguntas */
+.faq{display:grid;gap:10px;max-width:820px}
+details{border:1px solid var(--line);border-radius:12px;padding:0 20px;background:var(--bg2)}
+summary{cursor:pointer;list-style:none;padding:18px 0;font-weight:600;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--acc);font-size:22px;line-height:1;transition:transform .2s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{color:var(--soft);padding:0 0 18px;font-size:15.5px}
+
+footer{border-top:1px solid var(--line);padding:36px 0 44px;color:var(--mute);font-size:14px}
+footer .wrap{display:flex;gap:20px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="win" viewBox="0 0 24 24"><path fill="currentColor" d="M3 5.5 10.5 4.4v7.1H3zm0 13 7.5 1.1v-7H3zm8.5 1.2L21 21v-8.4h-9.5zm0-15.4v7.2H21V3z"/></symbol>
+ <symbol id="tux" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 3c-2.2 0-3.5 1.9-3.5 4.5 0 1.6.4 2.6-.6 4.3C6.8 13.6 5 16 5.6 18c.4 1.4 2 1.7 3.4 1.9 1 .2 2 .9 3 .9s2-.7 3-.9c1.4-.2 3-.5 3.4-1.9.6-2-1.2-4.4-2.3-6.2-1-1.7-.6-2.7-.6-4.3C15.5 4.9 14.2 3 12 3z"/><circle cx="10.6" cy="7.6" r=".8" fill="currentColor"/><circle cx="13.4" cy="7.6" r=".8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M11 9.6h2l-1 .9z"/></symbol>
+ <symbol id="dl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></symbol>
+</svg>
+
+<nav id="nav"><div class="wrap">
+ <a class="logo" href="#hero"><img src="icon.svg" alt="">Bubble</a>
+ <div class="links"><a href="#recursos">Recursos</a><a href="#links">Ligações</a><a href="#sync">Sincronização</a><a href="#faq">Perguntas</a></div>
+ <a class="btn pri" href="#download">Baixar</a>
+</div></nav>
+
+<header id="hero">
+ <svg id="field" aria-hidden="true"></svg>
+ <div class="wrap"><div class="copy">
+  <span class="pill"><i></i>Grátis para Windows e Linux</span>
+  <h1>Suas ideias viram <em>bolhas</em> que se conectam.</h1>
+  <p class="lead">O Bubble é um app de notas com grafo. Escreva, ligue uma ideia na outra e veja o seu pensamento ganhar forma, com kanban, histórico de versões e tudo sincronizado entre os seus computadores.</p>
+  <div class="ctas">
+   <a class="btn pri" id="mainDl" href="#download"><svg><use href="#dl"/></svg><span>Baixar o Bubble</span></a>
+   <a class="btn ghost" href="#recursos">Ver o que ele faz</a>
+  </div>
+  <p class="alt" id="altDl">Versão 1.0 · também para <a href="#download">outros sistemas</a></p>
+ </div></div>
+</header>
+
+<div id="show"><div class="wrap">
+ <div class="frame">
+  <div class="bar"><i></i><i></i><i></i><span>Bubble</span></div>
+  <img src="screenshot.jpg" width="1600" height="1000" alt="O Bubble aberto: lista de notas à esquerda, o grafo de bolhas ligadas no centro e uma nota com tarefas e um grupo de ideias à direita">
+ </div>
+ <div class="caption"><span>Grafo, lista de notas e editor lado a lado, no tema Claude escuro.</span><span>Seis temas prontos e os seus próprios.</span></div>
+</div></div>
+
+<section id="recursos"><div class="wrap">
+ <div class="head"><h2>Tudo o que uma ideia precisa para crescer.</h2><p>Inspirado no Obsidian, mais simples de usar e com recursos para quem pensa em mapas.</p></div>
+ <div class="grid" id="feat"></div>
+</div></section>
+
+<section id="links"><div class="wrap split">
+ <div>
+  <h2>Ligações que dizem alguma coisa.</h2>
+  <p style="color:var(--soft);font-size:18px;margin-top:14px">Uma ideia pode apoiar outra, contradizer, levar a uma terceira. No Bubble cada ligação tem um tipo, com cor e traço próprios, e você muda com um clique.</p>
+  <div class="types" id="types"></div>
+ </div>
+ <svg id="lgraph" viewBox="0 0 560 420" role="img" aria-label="Exemplo de grafo com ligações de tipos diferentes"></svg>
+</div></section>
+
+<section id="sync"><div class="wrap">
+ <div class="head"><h2>Comece no notebook, continue no PC.</h2><p>Crie uma conta grátis dentro do app e suas notas acompanham você. Sem conta, tudo fica só no seu computador.</p></div>
+ <div class="sync">
+  <div class="step"><b>1</b><h3>Salva aqui primeiro</h3><p>O Bubble guarda tudo no seu computador e funciona sem internet.</p></div>
+  <div class="step"><b>2</b><h3>Sobe sozinho</h3><p>Com a conta conectada, cada mudança vai para a nuvem em segundos, com anexos e versões.</p></div>
+  <div class="step"><b>3</b><h3>Desce no outro PC</h3><p>Instale em outro computador, entre com a mesma conta e encontre tudo do jeito que deixou.</p></div>
+ </div>
+</div></section>
+
+<section id="download"><div class="wrap">
+ <div class="head"><h2>Baixe o Bubble.</h2><p>Grátis, leve e sem anúncios.</p></div>
+ <div class="dl">
+  <div class="os" data-os="win">
+   <div class="top"><svg><use href="#win"/></svg><div><h3>Windows</h3><div class="meta">Windows 10 e 11 · 64 bits · instalador .exe</div></div></div>
+   <ol><li>Baixe e abra o instalador.</li><li>Se o Windows mostrar “O Windows protegeu o computador”, clique em <b>Mais informações → Executar assim mesmo</b>.</li><li>Abra o Bubble pelo menu Iniciar.</li></ol>
+   <a class="btn pri" data-asset="Bubble-Setup-Windows.exe" href="#"><svg><use href="#dl"/></svg>Baixar para Windows</a>
+  </div>
+  <div class="os" data-os="linux">
+   <div class="top"><svg><use href="#tux"/></svg><div><h3>Linux</h3><div class="meta">Ubuntu, Linux Mint, Debian e derivados · .tar.gz</div></div></div>
+   <ol><li>Baixe e extraia o arquivo.</li><li>Na pasta extraída, rode <code>./instalar.sh</code>.</li><li>Procure “Bubble” no menu de aplicativos.</li></ol>
+   <a class="btn pri" data-asset="Bubble-Linux.tar.gz" href="#"><svg><use href="#dl"/></svg>Baixar para Linux</a>
+  </div>
+ </div>
+ <p class="note">O aviso do Windows aparece porque o Bubble ainda não tem assinatura digital paga, comum em apps independentes. O código do instalador é gerado automaticamente a partir do projeto no GitHub.</p>
+</div></section>
+
+<section id="faq"><div class="wrap">
+ <div class="head"><h2>Perguntas</h2></div>
+ <div class="faq">
+  <details><summary>O Bubble é grátis?</summary><p>Sim. Baixar, usar e sincronizar entre computadores é grátis.</p></details>
+  <details><summary>Onde ficam as minhas notas?</summary><p>No seu computador, sempre. Se você criar uma conta no app, uma cópia fica na nuvem para aparecer nos seus outros computadores. Cada conta só enxerga as próprias notas.</p></details>
+  <details><summary>Funciona sem internet?</summary><p>Funciona. Sem conexão você continua escrevendo normalmente; quando a internet voltar, o Bubble sincroniza o que mudou.</p></details>
+  <details><summary>E se eu editar a mesma nota em dois computadores?</summary><p>Vale a edição mais recente, e o texto do outro computador vai para o histórico de versões da nota, de onde dá para restaurar.</p></details>
+  <details><summary>Dá para usar no Mac ou no celular?</summary><p>Ainda não. Por enquanto o Bubble é para Windows e Linux.</p></details>
+ </div>
+</div></section>
+
+<footer><div class="wrap">
+ <a class="logo" href="#hero"><img src="icon.svg" alt="">Bubble</a>
+ <span>Feito para pensar em bolhas.</span>
+</div></footer>
+
+<script>
+{
+const REPO='FelipeHerrmann/Bubbles'; // repositório público onde ficam os instaladores
+const NS='http://www.w3.org/2000/svg',$=s=>document.querySelector(s);
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+
+/* links de download e sistema do visitante */
+for(const a of document.querySelectorAll('[data-asset]'))a.href=`https://github.com/${REPO}/releases/latest/download/${a.dataset.asset}`;
+const ua=navigator.userAgent,os=/Windows/i.test(ua)?'win':/Linux|X11/i.test(ua)&&!/Android/i.test(ua)?'linux':'';
+if(os){const card=document.querySelector(`.os[data-os="${os}"]`);card.classList.add('mine');const a=card.querySelector('[data-asset]');
+  $('#mainDl').href=a.href;$('#mainDl span').textContent=os==='win'?'Baixar para Windows':'Baixar para Linux';
+  $('#altDl').innerHTML='Versão 1.0 · grátis · também para <a href="#download">'+(os==='win'?'Linux':'Windows')+'</a>'}
+
+/* topo fica sólido ao rolar */
+const nav=$('#nav');addEventListener('scroll',()=>nav.classList.toggle('solid',scrollY>30),{passive:true});
+
+/* recursos */
+const I={graph:'<circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="17" r="3"/><path d="M8.4 7.2 16 6.3M7.2 9.2l3.3 5.4M17 7.8l-3.6 6.7"/>',
+ board:'<rect x="3" y="4" width="5" height="15" rx="1.5"/><rect x="9.5" y="4" width="5" height="9" rx="1.5"/><rect x="16" y="4" width="5" height="12" rx="1.5"/>',
+ hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 4v4.5H8M12 8v4l3 2"/>',
+ pal:'<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4C21 6.9 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+ sel:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M10 10l7 3-3 1-1 3z"/>',
+ spell:'<path d="M4 17 8.5 6 13 17M5.6 13.5h5.8M14 14l2.5 2.5L21 11"/>',
+ clip:'<path d="m21 11-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l8-8"/>',
+ cloud:'<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/><path d="m10 13.5 2 2 3.5-3.5"/>'};
+const F=[['graph','Grafo de bolhas','Cada nota é uma bolha. Quanto mais ligações, maior ela fica. Arraste, agrupe e veja o todo.'],
+ ['board','Quadro kanban','Listas e cartões como no Trello, com etiquetas, prazo e cartões ligados às suas notas.'],
+ ['hist','Histórico de versões','O Bubble guarda versões enquanto você escreve. Volte para qualquer uma com um clique.'],
+ ['pal','Do seu jeito','Seis temas, temas próprios, dez combinações de fontes, cor dos ícones e um relógio discreto.'],
+ ['sel','Edição em massa','Selecione várias notas com Shift ou arrastando e mude cor, tamanho e grafo de uma vez.'],
+ ['spell','Correção automática','Corrige enquanto você digita em português, como no celular. Um Backspace desfaz.'],
+ ['clip','Anexos e listas','Imagens, PDFs, tarefas, blocos de ideias, tags e links entre notas com [[colchetes]].'],
+ ['cloud','Em todos os seus PCs','Conta grátis opcional: as notas sincronizam e funcionam mesmo sem internet.']];
+$('#feat').innerHTML=F.map(([i,t,d])=>`<div class="f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[i]}</svg><h3>${t}</h3><p>${d}</p></div>`).join('');
+
+/* tipos de ligação */
+const T=[['Relaciona','#6b6a64',''],['Contribui','#5fb98c',''],['Contradiz','#e5735f','6 4'],['Difere','#dfa54e','2 5'],['Leva a','#8b9dff','',1],['Parte de','#a58bf0','',1],['Exemplo de','#4fb0c6','1 5',1],['Questiona','#d57ca6','8 3 2 3']];
+$('#types').innerHTML=T.map(([n,c,d,a])=>`<div><svg viewBox="0 0 44 10" aria-hidden="true"><line x1="2" y1="5" x2="${a?34:42}" y2="5" stroke="${c}" stroke-width="2.2" stroke-dasharray="${d}" stroke-linecap="round"/>${a?`<path d="M33 1l9 4-9 4z" fill="${c}"/>`:''}</svg>${n}</div>`).join('');
+{const g=$('#lgraph'),d=el('defs',{},g);
+ const N=[['Hipótese',280,200,34],['Estudo A',120,90,22],['Estudo B',450,95,22],['Dados',110,320,20],['Exceção',460,320,20],['Conclusão',300,372,18]];
+ const E=[[1,0,'#5fb98c',''],[2,0,'#e5735f','6 4'],[3,1,'#4fb0c6','1 5',1],[0,5,'#8b9dff','',1],[4,0,'#dfa54e','2 5']];
+ const mk=(c,id)=>{const m=el('marker',{id,viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'9',markerHeight:'9',markerUnits:'userSpaceOnUse',orient:'auto'},d);el('path',{d:'M0 1L10 5L0 9z',fill:c},m)};
+ const rg=el('radialGradient',{id:'gl'},d);el('stop',{offset:'0','stop-color':'#dcae96','stop-opacity':'.45'},rg);el('stop',{offset:'1','stop-color':'#dcae96','stop-opacity':'0'},rg);
+ E.forEach(([a,b,c,da,ar],i)=>{const A=N[a],B=N[b],dx=B[1]-A[1],dy=B[2]-A[2],L=Math.hypot(dx,dy),k=(B[3]+6)/L;if(ar)mk(c,'m'+i);
+   el('line',{x1:A[1],y1:A[2],x2:B[1]-dx*k,y2:B[2]-dy*k,stroke:c,'stroke-width':2.2,'stroke-dasharray':da,'stroke-linecap':'round','marker-end':ar?`url(#m${i})`:''},g)});
+ for(const[n,x,y,r]of N){el('circle',{cx:x,cy:y,r:r*2.4,fill:'url(#gl)'},g);el('circle',{cx:x,cy:y,r,fill:'#dcae96'},g);const t=el('text',{x,y:y+r+18,'text-anchor':'middle',fill:'#d4d2ca','font-size':'14','font-family':'Inter,sans-serif'},g);t.textContent=n}}
+
+/* bolhas animadas do topo */
+const field=$('#field'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,B=[],L=[];
+function build(){
+  W=field.clientWidth;H=field.clientHeight;field.setAttribute('viewBox',`0 0 ${W} ${H}`);field.innerHTML='';
+  const d=el('defs',{},field);
+  for(const[id,c,o]of[['ga','#d97757',.55],['gb','#dcae96',.4]]){const g=el('radialGradient',{id},d);el('stop',{offset:'0','stop-color':c,'stop-opacity':o},g);el('stop',{offset:'.45','stop-color':c,'stop-opacity':o/3.5},g);el('stop',{offset:'1','stop-color':c,'stop-opacity':0},g)}
+  const n=W<700?11:20,x0=W<900?W*.05:W*.56;field.style.opacity=W<900?.35:1;
+  B=Array.from({length:n},(_,i)=>{const r=i===0?34:6+Math.random()*(i<5?20:12);return{x:x0+r*1.5+Math.random()*(W-x0-r*3-30),y:60+Math.random()*(H-120),r,a:Math.random()*6.28,s:.15+Math.random()*.25,acc:i===0||Math.random()<.15}});
+  const lines=el('g',{},field);L=[];
+  B.forEach((b,i)=>{const near=B.map((o,j)=>[Math.hypot(o.x-b.x,o.y-b.y),j]).filter(([dd,j])=>j>i).sort((p,q)=>p[0]-q[0]).slice(0,i<4?2:1);
+    for(const[dd,j]of near)if(dd<W*.32)L.push([i,j,el('line',{stroke:'#4f4d48','stroke-width':1.2,opacity:.8,'stroke-dasharray':Math.random()<.3?'4 5':''},lines)])});
+  for(const b of B){b.g=el('g',{},field);el('circle',{r:b.r*2.6,fill:`url(#${b.acc?'ga':'gb'})`},b.g);el('circle',{r:b.r,fill:b.acc?'#d97757':'#dcae96',opacity:b.acc?1:.9},b.g)}
+  draw(0);
+}
+function draw(t){
+  for(const b of B){b.cx=b.x+Math.cos(b.a+t*b.s/1000)*14;b.cy=b.y+Math.sin(b.a*1.3+t*b.s/800)*12;b.g.setAttribute('transform',`translate(${b.cx.toFixed(1)},${b.cy.toFixed(1)})`)}
+  for(const[i,j,l]of L){l.setAttribute('x1',B[i].cx);l.setAttribute('y1',B[i].cy);l.setAttribute('x2',B[j].cx);l.setAttribute('y2',B[j].cy)}
+}
+build();
+const ro=new ResizeObserver(()=>{if(Math.abs(field.clientWidth-W)>40||Math.abs(field.clientHeight-H)>80)build()});ro.observe(field);
+if(!still){const loop=t=>{if(scrollY<H)draw(t);requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+}
+</script>
+</body>
+</html>
