@@ -1,0 +1,4 @@
+Dicionário de português do Brasil (pt_BR) usado pela correção ortográfica do Bubble.
+Copyright 2006-2013 Raimundo Santos Moura (projeto VERO / LibreOffice).
+Licença: LGPL-3 ou MPL, à escolha. Arquivos distribuídos sem modificação.
+Fonte: https://github.com/LibreOffice/dictionaries/tree/master/pt_BR

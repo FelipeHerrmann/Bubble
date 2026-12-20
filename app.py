@@ -1,4 +1,5 @@
 """Bubble — app de notas com grafo. Backend Flask com login e notas por usuário."""
+import functools
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 from functools import wraps
 
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory, session
@@ -17,7 +19,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-STATIC = os.path.join(BASE, "static")
+# No app empacotado (PyInstaller) os arquivos do app ficam numa pasta temporária própria.
+RES = getattr(sys, "_MEIPASS", BASE)
+STATIC = os.path.join(RES, "static")
 FILES = os.environ.get("BOLHAS_FILES") or os.path.join(BASE, "files")
 
 
@@ -72,6 +76,13 @@ boards = Table(
     Column("id", String(64), primary_key=True),
     Column("data", Text, nullable=False),
     Column("updated", BigInteger, nullable=False),
+)
+tombstones = Table(
+    "tombstones", meta,
+    Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("kind", String(10), primary_key=True),
+    Column("id", String(64), primary_key=True),
+    Column("ts", BigInteger, nullable=False),
 )
 settings = Table(
     "settings", meta,
@@ -229,6 +240,7 @@ def put_note(nid):
         "lt": {str(k): str(v)[:20] for k, v in list(lt.items())[:500] if ID_RE.match(str(k)) and LT_RE.match(str(v))},
         "props": [{"k": str(p.get("k", ""))[:80], "v": str(p.get("v", ""))[:500], "t": str(p.get("t", "text"))[:10]}
                   for p in props[:40] if isinstance(p, dict)],
+        "font": str(n.get("font") or "")[:20],
     }
     data = json.dumps(clean, ensure_ascii=False)
     uid = session["uid"]
@@ -238,6 +250,8 @@ def put_note(nid):
                         .values(data=data, updated=clean["updated"]))
         if res.rowcount == 0:
             c.execute(insert(notes).values(user_id=uid, id=nid, data=data, updated=clean["updated"]))
+        c.execute(delete(tombstones).where(tombstones.c.user_id == uid, tombstones.c.kind == "note", tombstones.c.id == nid))
+    cloud_poke()
     return jsonify(ok=True)
 
 
@@ -281,6 +295,8 @@ def delete_note(nid):
     with engine.begin() as c:
         c.execute(delete(notes).where(notes.c.user_id == session["uid"], notes.c.id == nid))
         c.execute(delete(versions).where(versions.c.user_id == session["uid"], versions.c.note_id == nid))
+        tombstone(c, session["uid"], "note", nid)
+    cloud_poke()
     return ("", 204)
 
 
@@ -310,6 +326,8 @@ def put_board(bid):
         if c.execute(update(boards).where(boards.c.user_id == uid, boards.c.id == bid)
                      .values(data=raw, updated=now)).rowcount == 0:
             c.execute(insert(boards).values(user_id=uid, id=bid, data=raw, updated=now))
+        c.execute(delete(tombstones).where(tombstones.c.user_id == uid, tombstones.c.kind == "board", tombstones.c.id == bid))
+    cloud_poke()
     return jsonify(ok=True)
 
 
@@ -318,6 +336,8 @@ def put_board(bid):
 def delete_board(bid):
     with engine.begin() as c:
         c.execute(delete(boards).where(boards.c.user_id == session["uid"], boards.c.id == bid))
+        tombstone(c, session["uid"], "board", bid)
+    cloud_poke()
     return ("", 204)
 
 
@@ -343,6 +363,7 @@ def put_settings():
     with engine.begin() as c:
         if c.execute(update(settings).where(settings.c.user_id == uid).values(data=raw)).rowcount == 0:
             c.execute(insert(settings).values(user_id=uid, data=raw))
+    cloud_poke()
     return jsonify(ok=True)
 
 
@@ -388,6 +409,7 @@ def upload():
     row = dict(user_id=uid, id=fid, name=name, mime=mime, size=os.path.getsize(path), created=int(time.time() * 1000))
     with engine.begin() as c:
         c.execute(insert(files).values(**row))
+    cloud_poke()
     return jsonify({"id": fid, "name": name, "mime": mime, "size": row["size"], "url": f"/files/{fid}/{name}"})
 
 
@@ -399,10 +421,22 @@ def own_file(fid):
     return r
 
 
+def ensure_local(r):
+    """Anexo criado em outro computador: baixa da nuvem na primeira vez que for aberto."""
+    if CLOUD and not os.path.exists(file_path(r.user_id, r.id, r.name)):
+        try:
+            CLOUD.fetch_file(r)
+        except Exception:
+            pass
+    if not os.path.exists(file_path(r.user_id, r.id, r.name)):
+        abort(404)
+
+
 @app.get("/files/<fid>/<path:name>")
 @login_required
 def get_file(fid, name):
     r = own_file(fid)
+    ensure_local(r)
     resp = send_file(file_path(r.user_id, r.id, r.name), mimetype=r.mime,
                      as_attachment=r.mime not in INLINE, download_name=r.name)
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -417,6 +451,10 @@ def open_file(fid):
     if not LOCAL:
         return err("Só no app de desktop", 400)
     r = own_file(fid)
+    ensure_local(r)
+    if sys.platform == "win32":
+        os.startfile(file_path(r.user_id, r.id, r.name))  # noqa: abre no programa padrão do Windows
+        return jsonify(ok=True)
     opener = "open" if sys.platform == "darwin" else "xdg-open"
     if shutil.which(opener):
         subprocess.Popen([opener, file_path(r.user_id, r.id, r.name)])
@@ -430,7 +468,154 @@ def delete_file(fid):
     shutil.rmtree(os.path.dirname(file_path(r.user_id, r.id, r.name)), ignore_errors=True)
     with engine.begin() as c:
         c.execute(delete(files).where(files.c.user_id == r.user_id, files.c.id == fid))
+        tombstone(c, r.user_id, "file", fid)
+    cloud_poke()
     return ("", 204)
+
+
+# ---------- conta na nuvem (sincronização entre computadores) ----------
+def tombstone(c, uid, kind, iid):
+    c.execute(delete(tombstones).where(tombstones.c.user_id == uid, tombstones.c.kind == kind, tombstones.c.id == iid))
+    c.execute(insert(tombstones).values(user_id=uid, kind=kind, id=iid, ts=int(time.time() * 1000)))
+
+
+CLOUD = None
+if LOCAL and os.environ.get("BUBBLE_SYNC", "1") == "1":
+    from sync import Sync, CloudError
+    CLOUD = Sync(engine, {"notes": notes, "boards": boards, "versions": versions, "settings": settings,
+                          "files": files, "tombstones": tombstones},
+                 os.environ.get("BOLHAS_DATA") or os.path.dirname(FILES), file_path, local_uid)
+
+
+def cloud_poke():
+    if CLOUD and CLOUD.logged:
+        CLOUD.poke()
+
+
+def cloud_call(fn, *a):
+    if not CLOUD:
+        return err("A sincronização só existe no app do computador", 400)
+    try:
+        return jsonify(fn(*a))
+    except CloudError as e:
+        msg = str(e)
+        if "Invalid login credentials" in msg:
+            msg = "E-mail ou senha incorretos"
+        elif "Email not confirmed" in msg:
+            msg = "Confirme o e-mail antes de entrar (veja sua caixa de entrada)"
+        elif "already registered" in msg:
+            msg = "Já existe uma conta com esse e-mail: use Entrar"
+        elif "Password should be" in msg:
+            msg = "A senha precisa ter pelo menos 6 caracteres"
+        return err(msg.split(": ", 1)[-1], 400)
+
+
+@app.get("/api/account")
+@login_required
+def account():
+    return jsonify(CLOUD.status() if CLOUD else {"available": False})
+
+
+@app.post("/api/account/login")
+@login_required
+def account_login():
+    b = request.get_json(silent=True) or {}
+    email, pw = str(b.get("email", "")).strip().lower(), str(b.get("password", ""))
+    if not EMAIL_RE.match(email) or not pw:
+        return err("Preencha e-mail e senha")
+    return cloud_call(CLOUD.signup if b.get("signup") else CLOUD.login, email, pw) if CLOUD else cloud_call(None)
+
+
+@app.post("/api/account/logout")
+@login_required
+def account_logout():
+    return cloud_call(CLOUD.logout) if CLOUD else cloud_call(None)
+
+
+@app.post("/api/account/sync")
+@login_required
+def account_sync():
+    return cloud_call(CLOUD.sync_now) if CLOUD else cloud_call(None)
+
+
+# ---------- correção ortográfica (português) ----------
+# Fora do Linux o dicionário vem junto com o app (pasta dicts/hunspell).
+if not os.path.exists("/usr/share/hunspell/pt_BR.dic") and os.path.isdir(os.path.join(RES, "dicts", "hunspell")):
+    os.environ.setdefault("ENCHANT_CONFIG_DIR", os.path.join(RES, "dicts"))
+try:
+    import enchant
+    SPELL = enchant.Dict("pt_BR")
+except Exception:  # sem libenchant/dicionário: a correção fica desligada
+    SPELL = None
+
+# Erros comuns que o dicionário não resolve sozinho.
+PHRASES = {
+    "concerteza": "com certeza", "derrepente": "de repente", "apartir": "a partir", "porisso": "por isso",
+    "atravez": "através", "excessão": "exceção", "excessao": "exceção", "previlégio": "privilégio",
+    "previlegio": "privilégio", "mendingo": "mendigo", "cabeleleiro": "cabeleireiro", "asterístico": "asterisco",
+    "beneficiente": "beneficente", "impecilho": "empecilho", "menas": "menos", "seje": "seja", "esteje": "esteja",
+    "adivogado": "advogado", "pobrema": "problema", "iorgute": "iogurte", "metereologia": "meteorologia",
+    "mortandela": "mortadela", "salchicha": "salsicha", "bicabornato": "bicarbonato", "frustado": "frustrado",
+    "poblema": "problema", "estrupo": "estupro", "cardeneta": "caderneta", "entertido": "entretido",
+}
+
+
+def _strip(w):
+    return "".join(c for c in unicodedata.normalize("NFD", w) if unicodedata.category(c) != "Mn")
+
+
+def _dl(a, b):
+    """Distância de Damerau-Levenshtein (troca de letras vizinhas conta 1)."""
+    n, m = len(a), len(b)
+    d = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        d[i][0] = i
+    for j in range(m + 1):
+        d[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1]))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[n][m]
+
+
+def _case(fix, w):
+    return fix[:1].upper() + fix[1:] if w[:1].isupper() else fix
+
+
+@functools.lru_cache(maxsize=5000)
+def correct(w):
+    """Só corrige quando há uma correção clara; na dúvida, não mexe."""
+    lw = w.lower()
+    if lw in PHRASES:
+        return _case(PHRASES[lw], w)
+    if SPELL is None or len(lw) < 3 or not lw.isalpha() or SPELL.check(w) or SPELL.check(lw):
+        return None
+    sugs = [x for x in SPELL.suggest(lw)[:6] if x.isalpha() and x[:1].islower()]
+    for x in sugs:  # 1) só faltou acento
+        if _strip(x) == _strip(lw):
+            return _case(x, w)
+    for x in sugs[:4]:  # 2) letras trocadas de lugar
+        if sorted(x) == sorted(lw) and _dl(x, lw) == 1:
+            return _case(x, w)
+    if len(lw) < 4:
+        return None
+    d1 = [x for x in sugs[:4] if _dl(x, lw) == 1 and _strip(x[:1]) == _strip(lw[:1])]  # mesma 1ª letra
+    longer = [x for x in d1 if len(x) == len(lw) + 1]
+    if len(longer) == 1:  # 3) faltou uma letra
+        return _case(longer[0], w)
+    if len(d1) == 1 and sugs and sugs[0] == d1[0]:  # 4) um único candidato próximo
+        return _case(d1[0], w)
+    return None
+
+
+@app.post("/api/spell")
+@login_required
+def spell():
+    words = (request.get_json(silent=True) or {}).get("words", [])
+    words = [str(w)[:40] for w in words[:20] if isinstance(w, str)]
+    return jsonify(available=SPELL is not None, fixes={w: correct(w) for w in words})
 
 
 @app.get("/")

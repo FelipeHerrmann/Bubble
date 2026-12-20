@@ -1,0 +1,57 @@
+# Gera os instaladores quando uma tag de versão é enviada (ex.: git tag v1.0.0 && git push --tags).
+# Os arquivos vão para um Release do repositório configurado em RELEASE_REPO (variável do repositório),
+# ou deste mesmo repositório se ela não existir. Para publicar em outro repositório, crie o secret
+# RELEASE_TOKEN com um token que tenha permissão de escrita nele.
+name: Instaladores
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller==6.11.1
+      - name: Empacotar (PyInstaller)
+        run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bubble.spec
+      - name: Instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v"); if (-not ($v -match '^\d')) { $v = "0.0.0" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$v" packaging\bubble.iss
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/Bubble-Setup-Windows.exe }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pacote Linux
+        run: bash packaging/pacote_linux.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/Bubble-Linux.tar.gz }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Publicar o Release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          REPO: ${{ vars.RELEASE_REPO || github.repository }}
+        run: |
+          gh release create "${{ github.ref_name }}" out/* --repo "$REPO" \
+            --title "Bubble ${{ github.ref_name }}" --notes "Instaladores do Bubble ${{ github.ref_name }}." \
+          || gh release upload "${{ github.ref_name }}" out/* --repo "$REPO" --clobber
