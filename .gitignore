@@ -5,3 +5,8 @@ __pycache__/
 files/
 dist/
 build/
+
+# Ficam só neste computador (não vão para o Git)
+site/
+supabase/
+render.yaml
