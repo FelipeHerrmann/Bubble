@@ -12,7 +12,7 @@ TOOL=build/appimagetool-$TOOL_VERSION.AppImage
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/app" "$APPDIR/lib" dist
 
-cp -r app.py sync.py desktop.py static dicts "$APPDIR/app/"
+cp -r app.py sync.py conector.py atualizar.py versao.py desktop.py static dicts "$APPDIR/app/"
 
 # gunicorn e psycopg são só do servidor; pywebview é só do Windows e do Mac
 grep -vE '^(gunicorn|psycopg|pywebview)' requirements.txt > build/requirements-appimage.txt

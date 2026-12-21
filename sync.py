@@ -119,7 +119,7 @@ class Sync:
         with self.lock:
             fresh = self.st.get("uid") != d["user"]["id"]
             if fresh:  # outra conta: começa do zero (envia tudo e baixa tudo)
-                self.st = {}
+                self.st = {"cfg_nova": True}
             self._set_session(d)
         self.error = ""
         self.poke(0)
@@ -292,6 +292,22 @@ class Sync:
                 else:
                     c.execute(insert(S).values(user_id=uid, data=raw))
                 changed = True
+            if remote and self.st.get("cfg_nova"):
+                # primeiro login neste computador: valem as configurações da conta, mesmo que as daqui sejam
+                # mais novas (o app grava as padrão ao abrir). Os grafos criados aqui entram na lista.
+                rdata = dict(remote[0]["data"])
+                graphs = list(rdata.get("graphs") or [])
+                ids = {g.get("id") for g in graphs}
+                rdata["graphs"] = graphs + [g for g in ldata.get("graphs") or [] if g.get("id") not in ids]
+                lup = max(_now_ms(), lup + 1, rup + 1)
+                ldata = {**rdata, "updated": lup}
+                raw = json.dumps(ldata, ensure_ascii=False)
+                if loc:
+                    c.execute(update(S).where(S.c.user_id == uid).values(data=raw))
+                else:
+                    c.execute(insert(S).values(user_id=uid, data=raw))
+                loc = changed = True
+        self.st.pop("cfg_nova", None)
         if loc and lup > rup:
             self._upsert("user_settings", [{"user_id": cuid, "data": ldata, "updated": lup}])
 

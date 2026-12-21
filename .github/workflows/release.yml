@@ -10,7 +10,17 @@ on:
   workflow_dispatch:
 
 jobs:
+  versao:
+    # o app compara a própria versão com a da release: se a tag for diferente, a atualização se perde
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir se a tag bate com versao.py
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(python3 -c 'from versao import VERSAO; print(VERSAO)')" = "$GITHUB_REF_NAME"
+
   windows:
+    needs: versao
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +41,7 @@ jobs:
         with: { name: windows, path: dist/Bubble-Setup-Windows.exe }
 
   linux:
+    needs: versao
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
