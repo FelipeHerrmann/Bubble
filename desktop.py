@@ -18,7 +18,15 @@ def data_dir():
     return os.path.join(os.path.expanduser("~"), ".local", "share", "bolhas")
 
 
+if "--versao" in sys.argv[1:]:  # usado pela atualização para conferir se a versão nova abre
+    from versao import VERSAO
+    print(VERSAO)
+    sys.exit(0)
 DATA = data_dir()
+if "--claude" in sys.argv[1:]:  # aberto pelo Claude: só responde consultas, sem janela nem servidor
+    from conector import servir
+    servir(DATA)
+    sys.exit(0)
 os.makedirs(DATA, exist_ok=True)
 os.environ.setdefault("DATABASE_URL", "sqlite:///" + os.path.join(DATA, "bolhas.db"))
 os.environ["BOLHAS_LOCAL"] = "1"
@@ -27,7 +35,7 @@ os.environ.setdefault("BOLHAS_DATA", DATA)
 
 from werkzeug.serving import make_server  # noqa: E402
 
-from app import app  # noqa: E402
+from app import ATUALIZADOR, app  # noqa: E402
 
 RES = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
@@ -78,6 +86,7 @@ def run_gtk(srv):
     win.add(view)
     win.connect("destroy", lambda *_: (srv.shutdown(), Gtk.main_quit()))
 
+    ATUALIZADOR.fechar = lambda: GLib.idle_add(win.destroy)
     state = {"full": False}
     win.connect("window-state-event", lambda w, e: state.update(
         full=bool(e.new_window_state & Gdk.WindowState.FULLSCREEN)))
@@ -111,6 +120,7 @@ def run_pywebview(srv):
     api._window = webview.create_window(
         "Bubble", f"http://127.0.0.1:{srv.server_port}/", js_api=api,
         width=1280, height=800, min_size=(820, 520), fullscreen=True, background_color="#262624")
+    ATUALIZADOR.fechar = api._window.destroy
     icon = os.path.join(RES, "static", "icon.ico" if sys.platform == "win32" else "icon.png")
     webview.start(private_mode=False, storage_path=os.path.join(DATA, "janela"),
                   icon=icon if os.path.exists(icon) else None)

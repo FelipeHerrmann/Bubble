@@ -18,6 +18,9 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import atualizar
+import conector
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 # No app empacotado (PyInstaller) os arquivos do app ficam numa pasta temporária própria.
 RES = getattr(sys, "_MEIPASS", BASE)
@@ -536,6 +539,71 @@ def account_logout():
 @login_required
 def account_sync():
     return cloud_call(CLOUD.sync_now) if CLOUD else cloud_call(None)
+
+
+# ---------- primeira abertura e conexão com o Claude (só neste computador) ----------
+DATA_DIR = os.environ.get("BOLHAS_DATA") or os.path.dirname(FILES)
+
+
+def conexoes_json():
+    return jsonify(**conector.ler_conexoes(DATA_DIR), disponivel=conector.disponivel(), apps=conector.situacao())
+
+
+@app.get("/api/conexoes")
+@login_required
+def get_conexoes():
+    return conexoes_json() if LOCAL else jsonify(inicio=True, disponivel=False, grafos=[], apps=[])
+
+
+@app.put("/api/conexoes")
+@login_required
+def put_conexoes():
+    b = request.get_json(silent=True)
+    if not LOCAL or not isinstance(b, dict):
+        return err("Inválido")
+    novo = {}
+    if "inicio" in b:
+        novo["inicio"] = bool(b["inicio"])
+    if isinstance(b.get("grafos"), list):
+        novo["grafos"] = sorted({str(g) for g in b["grafos"][:500] if ID_RE.match(str(g))})
+    conector.salvar_conexoes(DATA_DIR, **novo)
+    return conexoes_json()
+
+
+@app.post("/api/conexoes/claude")
+@login_required
+def ligar_claude():
+    b = request.get_json(silent=True) or {}
+    if not LOCAL or not conector.disponivel():
+        return err("A conexão com o Claude ainda não funciona neste sistema")
+    try:
+        conector.conectar() if b.get("ligar") else conector.desconectar()
+    except conector.ErroConexao as e:
+        return err(str(e))
+    return conexoes_json()
+
+
+# ---------- atualização do app ----------
+ATUALIZADOR = atualizar.Atualizador()
+
+
+@app.get("/api/atualizacao")
+@login_required
+def get_atualizacao():
+    return jsonify(ATUALIZADOR.status() if LOCAL else {"modo": "site"})
+
+
+@app.post("/api/atualizacao")
+@login_required
+def post_atualizacao():
+    acao = (request.get_json(silent=True) or {}).get("acao")
+    if not LOCAL or acao not in ("procurar", "baixar", "reiniciar"):
+        return err("Inválido")
+    try:
+        getattr(ATUALIZADOR, acao)()
+    except atualizar.Falha as e:
+        return err(str(e))
+    return jsonify(ATUALIZADOR.status())
 
 
 # ---------- correção ortográfica (português) ----------

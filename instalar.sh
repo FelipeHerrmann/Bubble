@@ -20,7 +20,7 @@ if [ -d "$SRC/.git" ]; then
 else
   DIR="$HOME/.local/opt/bubble"
   mkdir -p "$DIR"
-  cp -r "$SRC/app.py" "$SRC/sync.py" "$SRC/desktop.py" "$SRC/requirements.txt" "$SRC/instalar.sh" "$SRC/static" "$SRC/dicts" "$DIR/"
+  cp -r "$SRC/app.py" "$SRC/sync.py" "$SRC/conector.py" "$SRC/atualizar.py" "$SRC/versao.py" "$SRC/desktop.py" "$SRC/requirements.txt" "$SRC/instalar.sh" "$SRC/static" "$SRC/dicts" "$DIR/"
 fi
 
 if [ ! -x "$DIR/.venv/bin/python" ]; then
