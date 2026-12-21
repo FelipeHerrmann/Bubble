@@ -34,10 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Pacote Linux
-        run: bash packaging/pacote_linux.sh
+      - name: AppImage
+        run: bash packaging/appimage_linux.sh
       - uses: actions/upload-artifact@v4
-        with: { name: linux, path: dist/Bubble-Linux.tar.gz }
+        with: { name: linux, path: dist/Bubble.AppImage }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
