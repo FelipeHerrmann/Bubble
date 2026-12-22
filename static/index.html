@@ -597,7 +597,7 @@ body.selmode #svg{cursor:crosshair}
   <div id="row">
    <main id="C">
     <section id="graph">
-     <svg id="svg" aria-label="Grafo de notas"><defs id="defs"></defs><g id="vp"><g id="edges"></g><g id="ghost"></g><g id="nodes"></g></g></svg>
+     <svg id="svg" aria-label="Grafo de notas"><defs id="defs"></defs><g id="vp"><g id="edges"></g><g id="ghost"></g><g id="nodes"></g><g id="fx" pointer-events="none"></g></g></svg>
      <div id="hint"></div>
      <div id="gtop" class="float"><button class="ib" id="gset" title="Opções do grafo" aria-pressed="false"><svg class="i"><use href="#i-gear"/></svg></button></div>
      <div id="gpanel" class="pop" hidden>
@@ -613,6 +613,7 @@ body.selmode #svg{cursor:crosshair}
        <div class="opt">Maior quanto mais ligações<button class="tg" data-k="bydeg" role="switch"></button></div>
        <div class="opt">Mostrar nomes<button class="tg" data-k="labels" role="switch"></button></div>
        <div class="opt">Brilho<button class="tg" data-k="glow" role="switch"></button></div>
+       <div class="opt">Animar a cor ao ligar notas<button class="tg" id="animtg" role="switch" aria-label="Animar a cor ao ligar notas"></button></div>
        <div class="opt">Tamanho das bolhas<input type="range" data-r="scale" min="0.4" max="2" step="0.05"></div>
        <div class="opt">Espessura das linhas<input type="range" data-r="line" min="0.3" max="3" step="0.1"></div>
       </details>
@@ -915,7 +916,7 @@ function R(n){const base=(n.size||18)*G.scale;return G.bydeg?base*(1+.3*Math.sqr
 const svg=$('#svg'),vp=$('#vp'),gE=$('#edges'),gN=$('#nodes'),gG=$('#ghost'),ta=$('#body');
 
 /* ---------- storage ---------- */
-const plain=n=>({id:n.id,title:n.title||'',body:n.body||'',color:n.color||'',size:n.size||18,x:Math.round(n.x||0),y:Math.round(n.y||0),pin:!!n.pin,links:[...new Set(n.links||[])],updated:n.updated||Date.now(),created:n.created||n.updated||Date.now(),graph:n.graph||'main',lt:n.lt||{},props:n.props||[]});
+const plain=n=>({id:n.id,title:n.title||'',body:n.body||'',color:n.color||'',size:n.size||18,x:Math.round(n.x||0),y:Math.round(n.y||0),pin:!!n.pin,links:[...new Set(n.links||[])],updated:n.updated||Date.now(),created:n.created||n.updated||Date.now(),graph:n.graph||'main',lt:n.lt||{},props:n.props||[],font:n.font||''});
 const timers={};
 async function API(path,opt={},quiet401){
   const headers=opt.form?{'X-Bolhas':'1'}:{'Content-Type':'application/json'};
@@ -982,6 +983,54 @@ function nodeColor(n){
   for(const g of G.groups)if(g.q&&g.q.trim()&&matches(n,g.q))return cn(col(g.c))||cssv('--acc');
   return cn(col(n.color)||col(G.uniColor))||cssv('--node');
 }
+/* ---------- a cor passa para a nota ligada ---------- */
+/* Só pinta quem ainda não tem cor própria; se as duas têm, cada uma fica com a sua. */
+function inherit(a,b,undoable){
+  const A=S.notes.get(a),B=S.notes.get(b);if(!A||!B||a===b)return false;
+  const ca=col(A.color),cb=col(B.color);if(!!ca===!!cb)return false;
+  const src=ca?A:B,dst=ca?B:A,old=nodeColor(dst);
+  if(undoable)remember([dst.id]);
+  dst.color=src.color;persist(dst,true);
+  if(nodeColor(dst)!==old)paintFx(src.id,dst.id,old);
+  return true;
+}
+const FX=new Map(),calm=matchMedia('(prefers-reduced-motion: reduce)');
+/* sem escolha da pessoa, segue o sistema (há quem desligue as animações de propósito) */
+const animOn=()=>typeof G.anim==='boolean'?G.anim:!calm.matches;
+function endFx(id){const f=FX.get(id);if(!f)return;FX.delete(id);cancelAnimationFrame(f.raf);f.g?.remove();f.clip?.remove()}
+/* Uma gota da cor corre pela ligação, encosta na bolha, enche por dentro e solta um anel. */
+function paintFx(sid,did,old){
+  endFx(did);if(!animOn()||document.hidden||!gview())return;
+  const f={hold:old,color:S.notes.get(did).color,raf:0,t0:0},k='fx'+did,GO=620,FILL=460,RING=620;
+  const wait=Math.min(FX.size*70,700);FX.set(did,f);
+  const io=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,out=t=>1-Math.pow(1-t,3),lim=t=>Math.max(0,Math.min(1,t));
+  const step=now=>{
+    const s=S.notes.get(sid),d=S.notes.get(did),el0=nodeEls.get(did);
+    if(!f.t0)f.t0=now+wait;
+    const t=now-f.t0;
+    if(!s||!d||!inG(d)||!inG(s)||d.color!==f.color||!gview()||t>GO+Math.max(FILL,RING)){endFx(did);syncGraph();return}
+    f.raf=requestAnimationFrame(step);
+    if(t<0||!el0)return;
+    const c=nodeColor(d),rs=R(s),rd=R(d),dx=d.x-s.x,dy=d.y-s.y,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+    if(!f.g){
+      f.g=el('g',{},$('#fx'));f.line=el('line',{'stroke-width':2.6,'stroke-linecap':'round'},f.g);
+      f.halo=el('circle',{r:17},f.g);f.drop=el('circle',{r:5},f.g);
+      f.clip=el('clipPath',{id:k},defs);f.cut=el('circle',{},f.clip);
+      f.in=el('g',{},f.g);f.fill=el('circle',{r:0,'clip-path':`url(#${k})`},f.in);f.ring=el('circle',{fill:'none','stroke-width':2.4,opacity:0},f.in);
+    }
+    const x0=s.x+ux*rs,y0=s.y+uy*rs,len=Math.max(0,L-rs-rd),p=io(lim(t/GO)),x=x0+ux*len*p,y=y0+uy*len*p,q=lim((t-GO)/FILL),w=lim((t-GO)/RING);
+    const set=(e,o)=>{for(const n in o)e.setAttribute(n,o[n])};
+    set(f.line,{x1:x0,y1:y0,x2:x,y2:y,stroke:c,opacity:.9*(1-w)});
+    const go=q===0?1:0;set(f.drop,{cx:x,cy:y,fill:c,opacity:go,r:5*Math.min(1,t/140)});set(f.halo,{cx:x,cy:y,fill:`url(#${glow(c)})`,opacity:go});
+    f.in.setAttribute('transform',`translate(${d.x},${d.y})`);f.cut.setAttribute('r',rd);
+    if(t<GO)return;
+    const rb=rd*(1+.16*Math.sin(Math.PI*w)*(1-w*.55));el0.children[2].setAttribute('r',rb);f.cut.setAttribute('r',rb);
+    set(f.fill,{cx:-ux*rd,cy:-uy*rd,r:f.hold?rd*2.3*out(q):0,fill:c});
+    if(q===1&&f.hold){f.hold='';syncGraph()}
+    set(f.ring,{r:rd+2+rd*.95*out(w),stroke:c,opacity:.75*(1-w)});
+  };
+  f.raf=requestAnimationFrame(step);
+}
 function makeNote(o={}){
   const c=center();
   const n={id:uid(),title:'',body:'',color:'',size:18,created:Date.now(),graph:G.cur,lt:{},props:[],x:c.x+(Math.random()-.5)*80,y:c.y+(Math.random()-.5)*80,pin:false,links:[],...o};
@@ -989,7 +1038,7 @@ function makeNote(o={}){
 }
 function link(a,b,t){
   if(a===b||linked(a,b))return false;
-  remember([a,b]);const n=S.notes.get(a);n.links=[...(n.links||[]),b];if(t&&t!=='rel')n.lt={...(n.lt||{}),[b]:t};persist(n,true);
+  remember([a,b]);const n=S.notes.get(a);n.links=[...(n.links||[]),b];if(t&&t!=='rel')n.lt={...(n.lt||{}),[b]:t};persist(n,true);inherit(a,b);
   toast('Notas conectadas');refresh();heat(.4);return true;
 }
 function unlink(a,b){
@@ -1068,7 +1117,7 @@ function syncGraph(){
   for(const n of notes()){
     let g=nodeEls.get(n.id);
     if(!g){g=el('g',{class:'node'},gN);g.dataset.id=n.id;el('circle',{class:'glow'},g);el('circle',{class:'ring'},g);el('circle',{class:'b'},g);el('text',{},g);nodeEls.set(n.id,g)}
-    const r=R(n),c=nodeColor(n);
+    const r=R(n),c=FX.get(n.id)?.hold||nodeColor(n);
     g.children[0].setAttribute('r',r*2.6);g.children[0].setAttribute('fill','url(#'+glow(c)+')');
     g.children[1].setAttribute('r',r+4);
     g.children[2].setAttribute('r',r);g.children[2].setAttribute('fill',c);
@@ -1218,7 +1267,7 @@ function renderInsp(){
     $('#msz').onpointerdown=$('#msz').onkeydown=()=>remember(ids);
     $('#msz').oninput=e=>{for(const id of ids){const n=S.notes.get(id);n.size=+e.target.value;persist(n)}syncGraph();heat(.15)};
     $('#mgr').onchange=e=>{const g=e.target.value;if(!g)return;remember(ids,ids.length+' notas movidas para “'+gName(g)+'”');for(const id of ids){const n=S.notes.get(id);n.graph=g;persist(n,true)}S.multi.clear();if(S.cur&&ids.includes(S.cur)){open(null);panel('R',false)}refresh();heat(.3)};
-    $('#mlink').onclick=()=>{const add=[];for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)if(!linked(ids[i],ids[j]))add.push([ids[i],ids[j]]);if(!add.length){toast('Elas já estão todas ligadas',false);return}remember(ids,add.length+(add.length===1?' ligação criada':' ligações criadas'));for(const[a,b]of add){const n=S.notes.get(a);n.links=[...(n.links||[]),b]}for(const id of ids)persist(S.notes.get(id),true);refresh();heat(.5)};
+    $('#mlink').onclick=()=>{const add=[];for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)if(!linked(ids[i],ids[j]))add.push([ids[i],ids[j]]);if(!add.length){toast('Elas já estão todas ligadas',false);return}remember(ids,add.length+(add.length===1?' ligação criada':' ligações criadas'));for(const[a,b]of add){const n=S.notes.get(a);n.links=[...(n.links||[]),b]}const cs=ids.map(i=>S.notes.get(i)).filter(n=>col(n.color));if(cs.length&&cs.every(n=>n.color===cs[0].color))for(const id of ids)inherit(cs[0].id,id);for(const id of ids)persist(S.notes.get(id),true);refresh();heat(.5)};
     $('#munl').onclick=()=>{const es=edges().filter(e=>S.multi.has(e.a)&&S.multi.has(e.b));if(!es.length){toast('Não há ligações entre elas',false);return}remember(ids,es.length+(es.length===1?' ligação removida':' ligações removidas'));for(const e of es)_unlink(e.a,e.b);refresh();heat(.3);if(S.cur&&ids.includes(S.cur)){ta.value=S.notes.get(S.cur).body;fillEditor()}};
     $('#mdel').onclick=()=>delMany(ids);
     $('#mclr').onclick=()=>{S.multi.clear();refresh()};
@@ -1379,7 +1428,7 @@ $('#pv').onclick=e=>{
   const tg=e.target.closest('a.tag');if(tg){e.preventDefault();$('#q').value=S.q='#'+tg.dataset.tag;panel('L',true);refresh();return}
   const a=e.target.closest('a.wl');if(!a)return;e.preventDefault();
   const t=unesc(a.dataset.t);let o=byTitle(t);
-  if(!o){const c=S.notes.get(S.cur);o=makeNote({title:t,x:c.x+60,y:c.y+60});refresh();heat(.4)}
+  if(!o){const c=S.notes.get(S.cur);o=makeNote({title:t,x:c.x+60,y:c.y+60});inherit(c.id,o.id);refresh();heat(.4)}
   select(o.id);open(o.id,true);
 };
 $('#lightbox').onclick=()=>$('#lightbox').hidden=true;
@@ -1390,8 +1439,8 @@ const startEdit=()=>{if(editSnap!==S.cur){editSnap=S.cur;remember([S.cur])}};
 $('#ti').onfocus=ta.onfocus=()=>{editSnap=null};
 $('#ti').oninput=e=>{const n=S.notes.get(S.cur);if(!n)return;startEdit();n.title=e.target.value;persist(n);refresh(true)};
 $('#ti').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(preview)setMode(false);ta.focus()}};
-let bodyT;
-ta.oninput=()=>{const n=S.notes.get(S.cur);if(!n)return;startEdit();n.body=ta.value;persist(n);words();clearTimeout(bodyT);bodyT=setTimeout(()=>{const before=edgeEls.size;refresh(true);renderLinks();if(edgeEls.size!==before)heat(.3)},350)};
+let bodyT,wikiNb=null;
+ta.oninput=()=>{const n=S.notes.get(S.cur);if(!n)return;startEdit();if(!wikiNb||wikiNb.id!==n.id)wikiNb={id:n.id,set:new Set(neighbours(n.id))};n.body=ta.value;persist(n);words();clearTimeout(bodyT);bodyT=setTimeout(()=>{const before=edgeEls.size,w=wikiNb;wikiNb=null;if(w&&S.notes.has(w.id))for(const id of neighbours(w.id))if(!w.set.has(id))inherit(w.id,id,true);refresh(true);renderLinks();if(edgeEls.size!==before)heat(.3)},350)};
 function ins(text,a=ta.selectionStart,b=ta.selectionEnd,selA,selB){
   ta.focus();ta.setSelectionRange(a,b);
   let ok=false;try{ok=document.execCommand('insertText',false,text)}catch(e){}
@@ -1593,11 +1642,13 @@ function applyG(){
   applyIcon();applyFonts();renderClock(true);
 }
 function renderGPanel(){
+  $('#animtg').setAttribute('aria-checked',animOn());
   for(const t of $('#gpanel').querySelectorAll('.tg[data-k]'))t.setAttribute('aria-checked',!!G[t.dataset.k]);
   $('#ltleg').innerHTML=Object.entries(LT).map(([k,t])=>`<div class="opt"><span style="display:flex;align-items:center;gap:8px">${lineSample(t)}${t.n}${t.a?' →':''}</span><button class="tg" data-ht="${k}" role="switch" aria-label="Mostrar ${t.n}" aria-checked="${!(G.hideT||[]).includes(k)}"></button></div>`).join('');
   for(const r of $('#gpanel').querySelectorAll('input[data-r]'))r.value=G[r.dataset.r];
   $('#groups').innerHTML=G.groups.map((g,k)=>`<div class="grp"><input type="color" class="dotc" data-gc="${k}" value="${esc(col(g.c)||'#8b6cef')}" title="Cor do grupo"><input type="text" data-gq="${k}" value="${esc(g.q)}" placeholder="#ideia ou texto"><button class="ib" data-gx="${k}" title="Remover grupo">${ic('x')}</button></div>`).join('');
 }
+$('#animtg').onclick=()=>{G.anim=!animOn();$('#animtg').setAttribute('aria-checked',G.anim);saveG()};
 $('#gpanel').addEventListener('click',e=>{
   const ht=e.target.closest('[data-ht]');if(ht){const k=ht.dataset.ht,h=G.hideT||[];G.hideT=h.includes(k)?h.filter(x=>x!==k):[...h,k];ht.setAttribute('aria-checked',!G.hideT.includes(k));saveG();syncGraph();return}
   const t=e.target.closest('.tg[data-k]');
@@ -1669,7 +1720,7 @@ const lineSample=T=>`<i style="border-top-style:${T.d?'dashed':'solid'};border-t
 function holderOf(a,b){const A=S.notes.get(a),B=S.notes.get(b);if((A.links||[]).includes(b))return[A,b];if((B.links||[]).includes(a))return[B,a];if(wikis(A.body).some(t=>byTitle(t)===B))return[A,b];return[B,a]}
 function setType(a,b,t){const[h,o]=holderOf(a,b);remember([h.id]);h.lt={...(h.lt||{})};if(!t||t==='rel')delete h.lt[o];else h.lt[o]=t;persist(h,true);$('#insp').dataset.id='';refresh(true);if(S.cur)renderLinks()}
 function flipEdge(a,b){const[h,o]=holderOf(a,b);if(!(h.links||[]).includes(o)){toast('Ligações escritas no texto não podem ser invertidas',false);return}const O=S.notes.get(o);remember([h.id,o],'Direção invertida');h.links=h.links.filter(i=>i!==o);const t=h.lt?.[o];if(h.lt){h.lt={...h.lt};delete h.lt[o]}O.links=[...new Set([...(O.links||[]),h.id])];if(t)O.lt={...(O.lt||{}),[h.id]:t};persist(h,true);persist(O,true);refresh();if(S.cur)renderLinks()}
-function retarget(a,b,nw){const e=edges().find(x=>x.key===[a,b].sort().join('|'));const src=e?e.from:a,old=src===a?b:a,t=e?.t||'';remember([src,old,nw],'Ligação movida para “'+(S.notes.get(nw)?.title||'Sem título')+'”');_unlink(src,old);const sn=S.notes.get(src);if(!linked(src,nw)){sn.links=[...(sn.links||[]),nw];if(t)sn.lt={...(sn.lt||{}),[nw]:t}}persist(sn,true);S.selEdge=[src,nw].sort().join('|');refresh();heat(.4);if(S.cur===src||S.cur===old){ta.value=S.notes.get(S.cur)?.body??ta.value;fillEditor()}}
+function retarget(a,b,nw){const e=edges().find(x=>x.key===[a,b].sort().join('|'));const src=e?e.from:a,old=src===a?b:a,t=e?.t||'';remember([src,old,nw],'Ligação movida para “'+(S.notes.get(nw)?.title||'Sem título')+'”');_unlink(src,old);const sn=S.notes.get(src);if(!linked(src,nw)){sn.links=[...(sn.links||[]),nw];if(t)sn.lt={...(sn.lt||{}),[nw]:t}}persist(sn,true);inherit(src,nw);S.selEdge=[src,nw].sort().join('|');refresh();heat(.4);if(S.cur===src||S.cur===old){ta.value=S.notes.get(S.cur)?.body??ta.value;fillEditor()}}
 function typeMenu(anchor,a,b){const e=edges().find(x=>x.key===[a,b].sort().join('|'));showMenu('#tmenu',anchor,Object.entries(LT).map(([k,t])=>({v:k,html:lineSample(t)+esc(t.n)+(t.a?' →':''),checked:k===(e?.t||'rel')})),v=>setType(a,b,v))}
 
 /* ---------- menus ---------- */
