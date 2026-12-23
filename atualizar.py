@@ -45,6 +45,7 @@ class Atualizador:
         self.st = {"estado": "parado", "nova": "", "progresso": 0, "erro": ""}
         self.asset = self.pronto = None
         self.fechar = None  # função que fecha a janela; quem define é o desktop.py
+        self.antes_de_fechar = None  # guarda onde a janela estava antes de reabrir
 
     # ---------- como este Bubble foi instalado ----------
     @staticmethod
@@ -174,4 +175,6 @@ class Atualizador:
                              cwd=os.path.expanduser("~"))
         else:
             subprocess.Popen([self.pronto])
+        if self.antes_de_fechar:
+            self.antes_de_fechar()
         threading.Thread(target=lambda: (time.sleep(.4), self.fechar()), daemon=True).start()
