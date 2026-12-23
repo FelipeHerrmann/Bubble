@@ -19,6 +19,9 @@ import urllib.request
 from versao import VERSAO
 
 REPO = "FelipeHerrmann/Bubbles"
+# versao.json vem junto com cada versão e é baixado como os instaladores, sem o limite de 60 consultas
+# por hora que a API do GitHub impõe a quem não tem login. A API fica só para versões antigas, sem o arquivo.
+INFO = os.environ.get("BUBBLE_UPDATE_INFO", f"https://github.com/{REPO}/releases/latest/download/versao.json")
 API = os.environ.get("BUBBLE_UPDATE_API", f"https://api.github.com/repos/{REPO}/releases/latest")
 ORIGEM = os.environ.get("BUBBLE_UPDATE_FILES", f"https://github.com/{REPO}/releases/download/")
 MAX = 500 * 1024 * 1024
@@ -68,20 +71,21 @@ class Atualizador:
         try:
             self.asset = None
             self.st["nova"] = ""
-            req = urllib.request.Request(API, headers={"User-Agent": "Bubble", "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                d = json.loads(r.read(2_000_000))
-            nova = numeros(d.get("tag_name"))
+            nome = {"appimage": "Bubble.AppImage", "windows": "Bubble-Setup-Windows.exe"}.get(self.modo())
+            tag, assets = self._ultima()
+            nova = numeros(tag)
             if not nova:
                 raise Falha("A versão publicada tem um número que eu não entendi.")
             if nova <= numeros(VERSAO):
                 self.st = {"estado": "em_dia", "nova": "", "progresso": 0, "erro": ""}
             else:
-                nome = {"appimage": "Bubble.AppImage", "windows": "Bubble-Setup-Windows.exe"}.get(self.modo())
-                self.asset = next((a for a in d.get("assets") or [] if a.get("name") == nome), None)
+                self.asset = next((a for a in assets if a.get("name") == nome), None)
                 self.st = {"estado": "disponivel", "nova": ".".join(map(str, nova)), "progresso": 0, "erro": ""}
         except Falha as e:
             self._erro(str(e))
+        except urllib.error.HTTPError as e:
+            self._erro("O GitHub limitou as consultas desta internet por enquanto. O Bubble tenta de novo sozinho daqui a pouco."
+                       if e.code in (403, 429) else f"O GitHub respondeu com erro {e.code}. Tente de novo mais tarde.")
         except (urllib.error.URLError, OSError):
             self._erro("Não consegui falar com o GitHub. Confira a internet e tente de novo.")
         except (ValueError, AttributeError, TypeError):
@@ -89,6 +93,27 @@ class Atualizador:
         finally:
             self.trava.release()
         return self.status()
+
+    @staticmethod
+    def _json(url, **h):
+        req = urllib.request.Request(url, headers={"User-Agent": "Bubble", **h})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read(2_000_000))
+
+    def _ultima(self):
+        """(tag, arquivos) da última versão publicada, no formato da API do GitHub."""
+        try:
+            d = self._json(INFO)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            d = self._json(API, Accept="application/vnd.github+json")  # versão sem versao.json
+            return d.get("tag_name"), d.get("assets") or []
+        v, arqs = str(d.get("versao") or ""), d.get("arquivos")
+        if not numeros(v) or not isinstance(arqs, dict):
+            raise ValueError
+        return v, [{"name": n, "size": a.get("tamanho"), "digest": "sha256:" + str(a.get("sha256") or ""),
+                    "browser_download_url": f"{ORIGEM}v{v}/{n}"} for n, a in arqs.items() if isinstance(a, dict)]
 
     def _erro(self, msg):
         self.st = {**self.st, "estado": "erro", "erro": msg, "progresso": 0}

@@ -58,6 +58,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
+      - name: versao.json (o app lê este arquivo para saber se há versão nova)
+        run: |
+          python3 - "${{ github.ref_name }}" <<'PY'
+          import hashlib, json, os, sys
+          arqs = {n: {"tamanho": os.path.getsize("out/" + n), "sha256": hashlib.sha256(open("out/" + n, "rb").read()).hexdigest()}
+                  for n in sorted(os.listdir("out"))}
+          json.dump({"versao": sys.argv[1].lstrip("v"), "arquivos": arqs}, open("out/versao.json", "w"), indent=1)
+          PY
+          cat out/versao.json
       - name: Publicar o Release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
