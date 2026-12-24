@@ -1069,7 +1069,8 @@ function del(id){
 function apply(){vp.setAttribute('transform',`translate(${V.tx},${V.ty}) scale(${V.k})`)}
 function world(e){const r=svg.getBoundingClientRect();return{x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k}}
 function center(){const r=svg.getBoundingClientRect();return{x:((r.width||800)/2-V.tx)/V.k,y:((r.height||600)/2-V.ty)/V.k}}
-function zoomAt(f,cx,cy){const k=Math.min(3,Math.max(.2,V.k*f));V.tx=cx-(cx-V.tx)*k/V.k;V.ty=cy-(cy-V.ty)*k/V.k;V.k=k;apply()}
+const ZMIN=1e-4,ZMAX=1e4;// sem limite na prática; só evita perder precisão nos números
+function zoomAt(f,cx,cy){const k=Math.min(ZMAX,Math.max(ZMIN,V.k*f));if(k===V.k||!isFinite(k))return;V.tx=cx-(cx-V.tx)*k/V.k;V.ty=cy-(cy-V.ty)*k/V.k;V.k=k;apply()}
 const visible=()=>notes().filter(n=>G.orphans||(S.deg.get(n.id)||0)>0);
 function fit(){
   const ns=visible();const r=svg.getBoundingClientRect();if(!r.width)return;
