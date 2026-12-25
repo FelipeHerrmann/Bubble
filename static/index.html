@@ -613,7 +613,7 @@ body.selmode #svg{cursor:crosshair}
        <div class="opt">Maior quanto mais ligações<button class="tg" data-k="bydeg" role="switch"></button></div>
        <div class="opt">Mostrar nomes<button class="tg" data-k="labels" role="switch"></button></div>
        <div class="opt">Brilho<button class="tg" data-k="glow" role="switch"></button></div>
-       <div class="opt">Animar a cor ao ligar notas<button class="tg" id="animtg" role="switch" aria-label="Animar a cor ao ligar notas"></button></div>
+       <div class="opt">Animações do grafo<button class="tg" id="animtg" role="switch" aria-label="Animações do grafo"></button></div>
        <div class="opt">Tamanho das bolhas<input type="range" data-r="scale" min="0.4" max="2" step="0.05"></div>
        <div class="opt">Espessura das linhas<input type="range" data-r="line" min="0.3" max="3" step="0.1"></div>
       </details>
@@ -630,7 +630,7 @@ body.selmode #svg{cursor:crosshair}
      <div id="zoom" class="float">
       <button class="ib" id="zin" title="Aproximar"><svg class="i"><use href="#i-plus"/></svg></button>
       <button class="ib" id="zout" title="Afastar"><svg class="i"><use href="#i-minus"/></svg></button>
-      <button class="ib" id="fit" title="Centralizar (F)"><svg class="i"><use href="#i-fit"/></svg></button>
+      <button class="ib" id="fit" title="Centralizar as árvores (F ou espaço duas vezes)"><svg class="i"><use href="#i-fit"/></svg></button>
      </div>
      <div id="marq" hidden></div>
      <div id="empty" hidden>
@@ -722,7 +722,7 @@ body.selmode #svg{cursor:crosshair}
   <div>Selecionar várias<kbd>Shift / Ctrl + clique</kbd></div>
   <div>Selecionar por área<kbd>Shift + arrastar</kbd></div>
   <div>Selecionar todas<kbd>Ctrl A</kbd></div>
-  <div>Centralizar grafo<kbd>F</kbd></div>
+  <div>Centralizar as árvores<kbd>F / Espaço 2×</kbd></div>
   <div>Excluir selecionada<kbd>Delete</kbd></div>
   <div>Desfazer<kbd>Ctrl Z</kbd></div>
   <div>Quadro kanban / grafo<kbd>B</kbd></div>
@@ -1069,16 +1069,32 @@ function del(id){
 function apply(){vp.setAttribute('transform',`translate(${V.tx},${V.ty}) scale(${V.k})`)}
 function world(e){const r=svg.getBoundingClientRect();return{x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k}}
 function center(){const r=svg.getBoundingClientRect();return{x:((r.width||800)/2-V.tx)/V.k,y:((r.height||600)/2-V.ty)/V.k}}
-const ZMIN=1e-4,ZMAX=1e4;// sem limite na prática; só evita perder precisão nos números
-function zoomAt(f,cx,cy){const k=Math.min(ZMAX,Math.max(ZMIN,V.k*f));if(k===V.k||!isFinite(k))return;V.tx=cx-(cx-V.tx)*k/V.k;V.ty=cy-(cy-V.ty)*k/V.k;V.k=k;apply()}
+/* zoom livre: estes limites só evitam que as contas do desenho percam a precisão */
+const ZMIN=1e-4,ZMAX=1e4;
+let camT=0;
+/* leva a câmera até lá; com as animações desligadas, vai direto */
+function moveCam(k,tx,ty,anim){
+  cancelAnimationFrame(camT);
+  if(!anim||!animOn()||document.hidden){V.k=k;V.tx=tx;V.ty=ty;apply();return}
+  const r=svg.getBoundingClientRect(),cx=r.width/2,cy=r.height/2,k0=V.k,x0=(cx-V.tx)/k0,y0=(cy-V.ty)/k0,x1=(cx-tx)/k,y1=(cy-ty)/k,q=Math.log(k/k0);let t0=0;
+  const step=now=>{
+    t0=t0||now;const t=Math.min(1,(now-t0)/520),e=1-Math.pow(1-t,3);
+    if(t===1){V.k=k;V.tx=tx;V.ty=ty;apply();return}
+    /* o caminho acompanha o zoom, para as árvores não saírem voando da tela */
+    const z=k0*Math.exp(q*e),m=Math.abs(q)<1e-3?e:(1/k0-1/z)/(1/k0-1/k),x=x0+(x1-x0)*m,y=y0+(y1-y0)*m;
+    V.k=z;V.tx=cx-x*z;V.ty=cy-y*z;apply();camT=requestAnimationFrame(step);
+  };
+  camT=requestAnimationFrame(step);
+}
+function zoomAt(f,cx,cy){cancelAnimationFrame(camT);const k=Math.min(ZMAX,Math.max(ZMIN,V.k*f));V.tx=cx-(cx-V.tx)*k/V.k;V.ty=cy-(cy-V.ty)*k/V.k;V.k=k;apply()}
 const visible=()=>notes().filter(n=>G.orphans||(S.deg.get(n.id)||0)>0);
-function fit(){
+function fit(anim){
   const ns=visible();const r=svg.getBoundingClientRect();if(!r.width)return;
-  if(!ns.length){V.k=1;V.tx=r.width/2;V.ty=r.height/2;apply();return}
+  if(!ns.length){moveCam(1,r.width/2,r.height/2,anim);return}
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const n of ns){x0=Math.min(x0,n.x-R(n));y0=Math.min(y0,n.y-R(n));x1=Math.max(x1,n.x+R(n));y1=Math.max(y1,n.y+R(n)+20)}
-  const pad=70,k=Math.min(1.3,Math.max(.25,Math.min((r.width-pad*2)/(x1-x0||1),(r.height-pad*2)/(y1-y0||1))));
-  V.k=k;V.tx=r.width/2-(x0+x1)/2*k;V.ty=r.height/2-(y0+y1)/2*k;apply();
+  const pad=70,k=Math.min(1.3,Math.max(ZMIN,Math.min((r.width-pad*2)/(x1-x0||1),(r.height-pad*2)/(y1-y0||1))));
+  moveCam(k,r.width/2-(x0+x1)/2*k,r.height/2-(y0+y1)/2*k,anim);
 }
 
 /* ---------- physics ---------- */
@@ -1171,6 +1187,7 @@ svg.addEventListener('pointerdown',e=>{
   e.preventDefault();
   const ae=document.activeElement;if(ae&&ae!==document.body&&ae.blur)ae.blur();
   try{window.getSelection()?.removeAllRanges()}catch(x){}
+  cancelAnimationFrame(camT);
   const p=world(e),t=e.target;
   svg.setPointerCapture(e.pointerId);
   closePops();
@@ -1334,7 +1351,7 @@ function delMany(ids){
   for(const id of ids){S.notes.delete(id);drop(id)}
   S.multi.clear();if(S.cur&&set.has(S.cur))open(null);S.sel=null;refresh();heat(.3);
 }
-function focusNode(id){const n=S.notes.get(id),r=svg.getBoundingClientRect();if(!n||!r.width)return;V.tx=r.width/2-n.x*V.k;V.ty=r.height/2-n.y*V.k;apply()}
+function focusNode(id){const n=S.notes.get(id),r=svg.getBoundingClientRect();if(!n||!r.width)return;const px=R(n)*V.k,k=px<7||px>Math.min(r.width,r.height)/3?1:V.k;moveCam(k,r.width/2-n.x*k,r.height/2-n.y*k,k!==V.k)}
 $('#q').oninput=e=>{S.q=e.target.value;refresh()};
 
 /* ---------- markdown ---------- */
@@ -1677,13 +1694,24 @@ $('#new').onclick=$('#new2').onclick=$('#e-new').onclick=newNote;
 $('#undo').onclick=undo;$('#tundo').onclick=()=>{if(tAct){const f=tAct;tAct=null;$('#toast').hidden=true;f()}else undo()};
 $('#smode').onclick=()=>{S.selMode=!S.selMode;$('#smode').setAttribute('aria-pressed',S.selMode);document.body.classList.toggle('selmode',S.selMode);if(S.selMode&&S.connect)$('#cmode').click();setHint()};
 $('#cmode').onclick=()=>{S.connect=!S.connect;S.cfrom=null;$('#cmode').setAttribute('aria-pressed',S.connect);setFull(false);refresh()};
-$('#fit').onclick=fit;
+$('#fit').onclick=()=>fit(true);
 $('#zin').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(1.25,r.width/2,r.height/2)};
 $('#zout').onclick=()=>{const r=svg.getBoundingClientRect();zoomAt(.8,r.width/2,r.height/2)};
+let spT=-1e9;
+/* o espaço é do grafo quando ninguém está escrevendo, nem usando um botão pelo teclado, nem com uma janela aberta */
+function spaceGraph(){
+  const a=document.activeElement;
+  if(!gview()||[...document.querySelectorAll('.modal,#setm,#lightbox,#auth')].some(x=>!x.hidden))return false;
+  if(!a||a===document.body)return true;
+  if(/TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable||(a.tagName==='INPUT'&&!/^(range|color)$/.test(a.type)))return false;
+  return !a.matches(':focus-visible');
+}
 addEventListener('keydown',e=>{
   if(!$('#ini').hidden&&e.key!=='F11')return;
   const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+  if(e.key===' '&&!mod&&spaceGraph()){e.preventDefault();if(e.repeat)return;const d=e.timeStamp-spT;spT=e.timeStamp;if(d<450){spT=-1e9;fit(true)}return}
+  spT=-1e9;
   if(mod&&k==='z'&&!typing){e.preventDefault();undo()}
   else if(e.key==='F11'&&window.pywebview&&window.pywebview.api&&window.pywebview.api.toggle_full){e.preventDefault();window.pywebview.api.toggle_full()}
   else if(mod&&e.key===','){e.preventDefault();$('#setm').hidden?openSettings():closeSettings()}
@@ -1694,7 +1722,7 @@ addEventListener('keydown',e=>{
   else if(mod&&k==='e'){e.preventDefault();if(S.cur){panel('R',true);setMode(!preview);if(!preview)ta.focus()}}
   else if(!typing&&!mod&&k==='b'){$('#tB').click()}
   else if(!typing&&!mod&&k==='c'&&gview()){$('#cmode').click()}
-  else if(!typing&&!mod&&k==='f'&&gview()){fit()}
+  else if(!typing&&!mod&&k==='f'&&gview()){fit(true)}
   else if(mod&&k==='a'&&!typing&&gview()){e.preventDefault();S.multi=new Set(visible().map(n=>n.id));S.sel=null;S.selEdge=null;refresh()}
   else if(!typing&&!mod&&k==='s'&&gview()){$('#smode').click()}
   else if(!typing&&gview()&&(e.key==='Delete'||e.key==='Backspace')&&S.multi.size>1){delMany([...S.multi])}
