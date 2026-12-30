@@ -244,10 +244,12 @@ def put_note(nid):
         "props": [{"k": str(p.get("k", ""))[:80], "v": str(p.get("v", ""))[:500], "t": str(p.get("t", "text"))[:10]}
                   for p in props[:40] if isinstance(p, dict)],
         "font": str(n.get("font") or "")[:20],
+        "cw": int(n.get("cw") or 0),
     }
-    data = json.dumps(clean, ensure_ascii=False)
     uid = session["uid"]
     with engine.begin() as c:
+        juntou = juntar_claude(c, uid, nid, clean)
+        data = json.dumps(clean, ensure_ascii=False)
         snapshot_version(c, uid, nid, clean)
         res = c.execute(update(notes).where(notes.c.user_id == uid, notes.c.id == nid)
                         .values(data=data, updated=clean["updated"]))
@@ -255,7 +257,26 @@ def put_note(nid):
             c.execute(insert(notes).values(user_id=uid, id=nid, data=data, updated=clean["updated"]))
         c.execute(delete(tombstones).where(tombstones.c.user_id == uid, tombstones.c.kind == "note", tombstones.c.id == nid))
     cloud_poke()
-    return jsonify(ok=True)
+    return jsonify(ok=True, **({"nota": clean} if juntou else {}))
+
+
+def juntar_claude(c, uid, nid, new):
+    """A tela salva a nota inteira até quando a bolha só muda de lugar. Se o Claude escreveu depois que a tela
+    leu a nota ("cw" mais novo aqui), junta as duas para a cópia antiga da tela não desfazer o que ele fez."""
+    row = c.execute(select(notes.c.data).where(notes.c.user_id == uid, notes.c.id == nid)).first()
+    old = json.loads(row.data) if row else {}
+    if int(old.get("cw") or 0) <= new["cw"]:
+        return False
+    texto = {"title": new["title"], "body": new["body"]}
+    if any(json.loads(r.data) == texto for r in c.execute(
+            select(versions.c.data).where(versions.c.user_id == uid, versions.c.note_id == nid))):
+        new.update(title=old.get("title", ""), body=old.get("body", ""))  # a pessoa não mexeu no texto
+    new["links"] = list(dict.fromkeys([*(old.get("links") or []), *new["links"]]))[:500]
+    new["lt"] = {**new["lt"], **(old.get("lt") or {})}
+    new["color"] = new["color"] or old.get("color") or ""
+    new["cw"] = int(old["cw"])
+    new["updated"] = max(new["updated"], int(old.get("updated") or 0) + 1)
+    return True
 
 
 VERSION_GAP = 5 * 60 * 1000  # guarda no máximo uma versão a cada 5 minutos de edição
@@ -273,7 +294,8 @@ def snapshot_version(c, uid, nid, new):
     last = c.execute(select(versions.c.ts).where(versions.c.user_id == uid, versions.c.note_id == nid)
                      .order_by(versions.c.ts.desc()).limit(1)).first()
     ts = int(old.get("updated") or time.time() * 1000)
-    if last and ts - last.ts < VERSION_GAP:
+    do_claude = old.get("cw") and old["cw"] == old.get("updated")  # o que o Claude escreveu sempre vai para o histórico
+    if last and ts - last.ts < (1 if do_claude else VERSION_GAP):
         return
     snap = json.dumps({"title": old.get("title", ""), "body": old.get("body", "")}, ensure_ascii=False)
     c.execute(insert(versions).values(user_id=uid, note_id=nid, ts=ts, data=snap))
@@ -564,10 +586,19 @@ def put_conexoes():
     novo = {}
     if "inicio" in b:
         novo["inicio"] = bool(b["inicio"])
+    if "escrever" in b:
+        novo["escrever"] = b["escrever"] is True
     if isinstance(b.get("grafos"), list):
         novo["grafos"] = sorted({str(g) for g in b["grafos"][:500] if ID_RE.match(str(g))})
     conector.salvar_conexoes(DATA_DIR, **novo)
     return conexoes_json()
+
+
+@app.get("/api/mudancas")
+@login_required
+def get_mudancas():
+    """A tela pergunta de tempos em tempos se o Claude escreveu alguma coisa."""
+    return jsonify(rev=conector.ultima_mudanca(DATA_DIR) if LOCAL else "")
 
 
 @app.post("/api/conexoes/claude")

@@ -1,7 +1,5 @@
 # Gera os instaladores quando uma tag de versão é enviada (ex.: git tag v1.0.0 && git push --tags).
-# Os arquivos vão para um Release do repositório configurado em RELEASE_REPO (variável do repositório),
-# ou deste mesmo repositório se ela não existir. Para publicar em outro repositório, crie o secret
-# RELEASE_TOKEN com um token que tenha permissão de escrita nele.
+# Os arquivos vão para um Release deste mesmo repositório, de onde o site e o app baixam as versões.
 name: Instaladores
 
 on:
@@ -69,8 +67,8 @@ jobs:
           cat out/versao.json
       - name: Publicar o Release
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          REPO: ${{ vars.RELEASE_REPO || github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
           gh release create "${{ github.ref_name }}" out/* --repo "$REPO" \
             --title "Bubble ${{ github.ref_name }}" --notes "Instaladores do Bubble ${{ github.ref_name }}." \

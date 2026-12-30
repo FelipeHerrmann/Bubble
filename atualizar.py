@@ -18,7 +18,7 @@ import urllib.request
 
 from versao import VERSAO
 
-REPO = "FelipeHerrmann/Bubbles"
+REPO = "FelipeHerrmann/Bubble"
 # versao.json vem junto com cada versão e é baixado como os instaladores, sem o limite de 60 consultas
 # por hora que a API do GitHub impõe a quem não tem login. A API fica só para versões antigas, sem o arquivo.
 INFO = os.environ.get("BUBBLE_UPDATE_INFO", f"https://github.com/{REPO}/releases/latest/download/versao.json")

@@ -308,7 +308,8 @@ details.call>summary{cursor:pointer}
 .cl .gs{display:grid;gap:2px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px}
 .cl .gs label{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer}
 .cl .gs label:hover{background:var(--hov)}
-.cl .gs input{accent-color:var(--acc)}
+.cl input{accent-color:var(--acc)}
+.cl .wr{display:flex;align-items:center;gap:8px;padding:2px 7px;cursor:pointer}
 .cl .gs .cnt{margin-left:auto;color:var(--mute)}
 .cl .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .cl .btn{flex:none}
@@ -771,7 +772,7 @@ body.selmode #svg{cursor:crosshair}
     <div><dt>Escreva</dt><dd>Crie uma nota e escreva normalmente. Um <b>[[título]]</b> no texto já liga uma nota à outra.</dd></div>
     <div><dt>Ligue com sentido</dt><dd>Diga se uma ideia leva a outra, contradiz ou faz parte dela.</dd></div>
     <div><dt>Separe por projeto</dt><dd>Cada projeto pode ter o próprio grafo e um quadro de tarefas.</dd></div>
-    <div><dt>Use com o Claude</dt><dd>Se quiser, ele consulta as notas que você liberar.</dd></div>
+    <div><dt>Use com o Claude</dt><dd>Se quiser, ele consulta e escreve nos grafos que você liberar.</dd></div>
    </dl>
   </div>
   <form class="form" id="ini-f">
@@ -820,7 +821,7 @@ body.selmode #svg{cursor:crosshair}
    </div>
   </section>
   <section class="sp" role="tabpanel" id="sp-claude" aria-labelledby="st-claude" hidden>
-   <h3>Claude</h3><p class="lead">Deixe o Claude consultar as notas que você escolher.</p>
+   <h3>Claude</h3><p class="lead">Deixe o Claude consultar as notas que você escolher e, se quiser, escrever nelas.</p>
    <div id="clset" hidden><div class="cl"></div></div>
   </section>
   <section class="sp" role="tabpanel" id="sp-tema" aria-labelledby="st-tema" hidden>
@@ -930,7 +931,7 @@ function R(n){const base=(n.size||18)*G.scale;return G.bydeg?base*(1+.3*Math.sqr
 const svg=$('#svg'),vp=$('#vp'),gE=$('#edges'),gN=$('#nodes'),gG=$('#ghost'),ta=$('#body');
 
 /* ---------- storage ---------- */
-const plain=n=>({id:n.id,title:n.title||'',body:n.body||'',color:n.color||'',size:n.size||18,x:Math.round(n.x||0),y:Math.round(n.y||0),pin:!!n.pin,links:[...new Set(n.links||[])],updated:n.updated||Date.now(),created:n.created||n.updated||Date.now(),graph:n.graph||'main',lt:n.lt||{},props:n.props||[],font:n.font||''});
+const plain=n=>({id:n.id,title:n.title||'',body:n.body||'',color:n.color||'',size:n.size||18,x:Math.round(n.x||0),y:Math.round(n.y||0),pin:!!n.pin,links:[...new Set(n.links||[])],updated:n.updated||Date.now(),created:n.created||n.updated||Date.now(),graph:n.graph||'main',lt:n.lt||{},props:n.props||[],font:n.font||'',cw:n.cw||0});
 const timers={};
 async function API(path,opt={},quiet401){
   const headers=opt.form?{'X-Bolhas':'1'}:{'Content-Type':'application/json'};
@@ -944,7 +945,18 @@ const idle=()=>{if(!Object.keys(timers).length)status(S.local?(typeof ACCT!=='un
 function persist(n,now){
   n.updated=Date.now();status('Salvando…','busy');
   clearTimeout(timers[n.id]);
-  timers[n.id]=setTimeout(()=>{API('/api/notes/'+encodeURIComponent(n.id),{method:'PUT',body:JSON.stringify(plain(n))}).then(()=>{delete timers[n.id];idle()}).catch(e=>{delete timers[n.id];fail(e)})},now?0:600);
+  timers[n.id]=setTimeout(()=>{const sent=n.updated;API('/api/notes/'+encodeURIComponent(n.id),{method:'PUT',body:JSON.stringify(plain(n))}).then(r=>{delete timers[n.id];if(r&&r.nota)joined(n,r.nota,sent);idle()}).catch(e=>{delete timers[n.id];fail(e)})},now?0:600);
+}
+/* o Claude escreveu nesta nota antes de a tela saber: o servidor juntou as duas */
+function joined(n,o,sent){
+  Object.assign(n,{cw:o.cw,links:o.links,lt:o.lt,color:o.color});
+  if(n.updated===sent)putText(n,o);
+  if(S.cur===n.id)fillEditor();refresh(true);
+}
+/* troca o texto da nota sem perder o lugar do cursor */
+function putText(n,o){
+  Object.assign(n,{title:o.title,body:o.body,updated:o.updated});if(S.cur!==n.id)return;
+  for(const[e,v]of[[$('#ti'),n.title],[ta,n.body]])if(document.activeElement===e&&e.value!==v){const a=e.selectionStart,b=e.selectionEnd,y=e.scrollTop;e.value=v;e.setSelectionRange(a,b);e.scrollTop=y}
 }
 function drop(id){clearTimeout(timers[id]);delete timers[id];API('/api/notes/'+encodeURIComponent(id),{method:'DELETE',body:'{}'}).then(idle).catch(fail)}
 function fail(e){if(e&&e.message==='auth')return;console.warn(e);status('Não foi possível salvar','err')}
@@ -962,7 +974,7 @@ function remember(ids,label){
 function undo(){
   const step=undoStack.pop();if(!step)return;
   for(const[id,before]of step){
-    if(before){const n=S.notes.get(id)||{};Object.assign(n,before);S.notes.set(id,n);persist(n,true)}
+    if(before){const n=S.notes.get(id)||{};Object.assign(n,before,{cw:Math.max(n.cw||0,before.cw||0)});S.notes.set(id,n);persist(n,true)}
     else if(S.notes.has(id)){S.notes.delete(id);drop(id);if(S.cur===id)open(null);if(S.sel===id)S.sel=null}
   }
   $('#undo').disabled=!undoStack.length;$('#toast').hidden=true;
@@ -2159,17 +2171,24 @@ $('#ac-pw').onkeydown=e=>{if(e.key==='Enter')acctLogin(false)};
 $('#ac-out').onclick=async()=>{try{ACCT=await API('/api/account/logout',{method:'POST',body:'{}'});renderAcct();toast('Conta desconectada. Suas notas continuam neste computador.',false)}catch(e){}};
 $('#ac-sync').onclick=async()=>{$('#ac-st').textContent='Sincronizando…';try{const a=await API('/api/account/sync',{method:'POST',body:'{}'});const ch=ACCT&&a.rev!==ACCT.rev;ACCT=a;renderAcct();if(ch)await reloadData()}catch(e){$('#ac-st').textContent=e.message}};
 /* recarrega o que veio de outro computador, sem atrapalhar o que está sendo editado aqui */
-async function reloadData(){
+async function reloadData(claude){
   const[arr,bs,st,fs]=await Promise.all([API('/api/notes'),API('/api/boards').catch(()=>null),API('/api/settings').catch(()=>null),API('/api/files').catch(()=>null)]);
   const seen=new Set();
   for(const o of arr){seen.add(o.id);if(timers[o.id])continue;const n=S.notes.get(o.id);if(n&&(n.updated||0)>=(o.updated||0))continue;
-    if(n&&o.id===S.cur&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))continue;
+    if(n&&o.id===S.cur&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)){if(!claude)continue;putText(n,o)}
     if(n)Object.assign(n,o);else S.notes.set(o.id,{...o});savedPos.set(o.id,[o.x,o.y])}
   for(const id of [...S.notes.keys()])if(!seen.has(id)&&!timers[id]){S.notes.delete(id);if(S.cur===id)open(null)}
   if(bs&&!CK){S.boards=new Map(bs.map(b=>[b.id,b]));if(G.view==='board')renderBoard()}
   if(fs)S.files=fs;
   if(st&&(st.updated||0)>(G.updated||0)){Object.assign(G,st);setSkin(G.skin);applyG();applyUI()}
   if(S.cur)fillEditor();refresh();heat(.2);
+}
+/* o Claude escreve direto no banco: a tela pergunta se chegou algo e mostra */
+let MUD=null,mudT=null;
+async function pollMud(){
+  clearTimeout(mudT);if(!S.local)return;
+  try{const{rev}=await API('/api/mudancas');if(MUD!==null&&rev!==MUD)await reloadData(true);MUD=rev}catch(e){}
+  clearTimeout(mudT);mudT=setTimeout(pollMud,2000);
 }
 /* ---------- conexão com o Claude (aparece nas configurações e na tela de início) ---------- */
 let CX=null,clBusy=false,clMsg='',clBad=false;
@@ -2182,17 +2201,24 @@ function renderCl(){
   const st=clMsg||(old?'O Bubble mudou de lugar no computador. Conecte de novo para o Claude encontrar.':
     on.length?(free.length?'Conectado: '+on.map(a=>a.nome).join(' e ')+'. Se o Claude estava aberto, feche e abra de novo.':'Conectado, mas nenhum grafo está liberado.'):
     apps.length?(free.length?'':'Marque pelo menos um grafo para conectar.'):'Não achei o Claude neste computador. Instale o app do Claude para conectar.');
-  const h=`<b>O que o Claude pode ler</b>
+  const h=`<b>O que o Claude pode ver</b>
    <div class="gs">${graphs().map(g=>`<label><input type="checkbox" data-g="${esc(g.id)}"${CX.grafos.includes(g.id)?' checked':''}>${esc(g.name)}<span class="cnt">${cnt(g.id)}</span></label>`).join('')}</div>
-   <div class="hint">Ele só lê: não cria, muda nem apaga nada. As notas que ele consultar são enviadas à Anthropic, a empresa do Claude.</div>
+   <label class="wr"><input type="checkbox" data-wr${CX.escrever?' checked':''}>Deixar o Claude criar, mudar e ligar notas nesses grafos</label>
+   <div class="hint">${CX.escrever?'Ele não apaga notas, e o texto anterior fica no histórico de cada uma.':'Agora ele só lê: não cria, muda nem apaga nada.'} As notas que ele consultar são enviadas à Anthropic, a empresa do Claude.</div>
    <div class="row"><span class="msg${clBad?' bad':''}" role="status">${esc(st)}</span>${on.length?`<button type="button" class="btn" data-cl="0"${clBusy?' disabled':''}>Desconectar</button>`:''}${!on.length||old?`<button type="button" class="btn pri" data-cl="1"${clBusy||!apps.length||!free.length?' disabled':''}>Conectar ao Claude</button>`:''}</div>`;
   for(const b of document.querySelectorAll('.cl')){
-    const f=b.contains(document.activeElement)&&document.activeElement.dataset.g;
-    b.innerHTML=h;if(f)[...b.querySelectorAll('[data-g]')].find(x=>x.dataset.g===f)?.focus();
+    const ae=b.contains(document.activeElement)&&document.activeElement,f=ae&&ae.dataset.g,w=ae&&'wr'in ae.dataset;
+    b.innerHTML=h;if(w)b.querySelector('[data-wr]').focus();if(f)[...b.querySelectorAll('[data-g]')].find(x=>x.dataset.g===f)?.focus();
   }
   $('#clset').hidden=!CX.disponivel;
   $('#ini-end').textContent=on.length?'Começar a usar':'Agora não';$('#ini-end').classList.toggle('pri',!!on.length);
 }
+document.addEventListener('change',async e=>{
+  if(!CX||!e.target.closest?.('.cl [data-wr]'))return;
+  clMsg='';clBad=false;
+  try{CX=await API('/api/conexoes',{method:'PUT',body:JSON.stringify({escrever:e.target.checked})})}catch(x){clMsg='Não consegui salvar essa escolha.';clBad=true}
+  renderCl();
+});
 document.addEventListener('change',async e=>{
   const g=e.target.closest?.('.cl [data-g]')?.dataset.g;if(!g||!CX)return;
   const set=new Set(CX.grafos.filter(id=>graphs().some(x=>x.id===id)));e.target.checked?set.add(g):set.delete(g);
@@ -2308,6 +2334,7 @@ $('#out').onclick=async()=>{try{await API('/api/logout',{method:'POST',body:'{}'
 async function boot(){
   try{
     const me=await API('/api/me');
+    if(me.local)MUD=(await API('/api/mudancas').catch(()=>({rev:null}))).rev;
     const[arr,fs,st,bs]=await Promise.all([API('/api/notes'),API('/api/files').catch(()=>[]),API('/api/settings').catch(()=>({})),API('/api/boards').catch(()=>[])]);
     S.boards=new Map((bs||[]).map(b=>[b.id,b]));
     const old=!st||!(st.v>=2);Object.assign(G,st||{});if(!Array.isArray(G.groups))G.groups=[];
@@ -2323,7 +2350,7 @@ async function boot(){
     applyG();applyUI();idle();refresh();heat(.2);setTimeout(fit,400);
     if(S.local){await loadCx();if(CX&&!CX.inicio){try{ACCT=await API('/api/account')}catch(e){}if(ACCT&&ACCT.available===false)ACCT=null;openIni()}}
     if(S.local&&!UP)upCall().then(()=>{clearTimeout(upT);upT=setTimeout(()=>upCall('procurar'),4000)});
-    pollAcct();setView(G.view==='board'?'board':'graph');
+    pollAcct();pollMud();setView(G.view==='board'?'board':'graph');
   }catch(e){if(e.message!=='auth')fail(e)}
 }
 setMode(false);applyUI();applyG();refresh();boot();
